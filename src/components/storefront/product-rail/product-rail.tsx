@@ -133,15 +133,16 @@ export function ProductRail({
 
   const [emblaRef, emblaApi] = useEmblaCarousel(
     {
+      // Infinite wrap: last → first / first → last (needs enough slide width; see basis below)
       loop: true,
       align: "center",
       skipSnaps: true,
       containScroll: false,
       dragFree: false,
+      slidesToScroll: 1,
       duration: reduceMotion ? 10 : 28,
     },
-    // Trackpad horizontal + shift+wheel (keeps Embla snap/inertia; no forceWheelAxis
-    // so plain vertical page scroll still works over the rail)
+    // Trackpad horizontal + shift+wheel (same snap/inertia path as drag)
     [WheelGesturesPlugin()],
   );
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
@@ -342,7 +343,7 @@ export function ProductRail({
                   return (
                     <div
                       key={product.id}
-                      className="relative min-w-0 shrink-0 grow-0 basis-[70%] px-3 sm:basis-[42%] md:basis-[30%] lg:basis-[22%]"
+                      className="relative min-w-0 shrink-0 grow-0 basis-[72%] px-3 sm:basis-[44%] md:basis-[34%] lg:basis-[28%]"
                       style={{ transformStyle: "preserve-3d" }}
                     >
                       <button

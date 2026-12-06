@@ -19,6 +19,23 @@ import { cn } from "@/lib/utils";
 
 const SPRING = { type: "spring" as const, stiffness: 320, damping: 34, mass: 0.85 };
 const FADE = { duration: 0.35, ease: [0.22, 1, 0.36, 1] as const };
+/** Idle side tilt (reel look). Not scroll-parallax — only selected / hover flip to face. */
+const SIDE_TILT_DEG = 62;
+
+function loopOffset(index: number, selected: number, length: number) {
+  if (length <= 0) return 0;
+  let delta = index - selected;
+  const half = Math.floor(length / 2);
+  if (delta > half) delta -= length;
+  if (delta < -half) delta += length;
+  return delta;
+}
+
+function sideTiltDeg(offset: number, faceFront: boolean) {
+  if (faceFront || offset === 0) return 0;
+  // Left of center faces inward from the left; right from the right
+  return offset < 0 ? SIDE_TILT_DEG : -SIDE_TILT_DEG;
+}
 
 type ProductRailProps = {
   products: RailProduct[];
@@ -108,6 +125,7 @@ export function ProductRail({
   const reduceMotion = useReducedMotion();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [slideOpacity, setSlideOpacity] = useState<number[]>([]);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [viewSide, setViewSide] = useState<"front" | "back">("front");
   const rootRef = useRef<HTMLElement>(null);
@@ -297,15 +315,29 @@ export function ProductRail({
               detailOpen ? "pointer-events-none opacity-0" : "opacity-100",
             )}
           >
-            <div className="overflow-hidden" ref={emblaRef}>
-              <div className="flex touch-pan-y">
+            <div
+              className="overflow-hidden [perspective:1100px]"
+              ref={emblaRef}
+            >
+              <div className="flex touch-pan-y [transform-style:preserve-3d]">
                 {products.map((product, index) => {
                   const isSelected = index === selectedIndex;
                   const opacity = slideOpacity[index] ?? (isSelected ? 1 : 0.4);
+                  const offset = loopOffset(
+                    index,
+                    selectedIndex,
+                    products.length,
+                  );
+                  const faceFront =
+                    isSelected || hoveredIndex === index || Boolean(reduceMotion);
+                  const rotateY = sideTiltDeg(offset, faceFront);
+                  const origin =
+                    offset < 0 ? "100% 40%" : offset > 0 ? "0% 40%" : "50% 40%";
                   return (
                     <div
                       key={product.id}
                       className="relative min-w-0 shrink-0 grow-0 basis-[70%] px-3 sm:basis-[42%] md:basis-[30%] lg:basis-[22%]"
+                      style={{ transformStyle: "preserve-3d" }}
                     >
                       <button
                         type="button"
@@ -317,16 +349,24 @@ export function ProductRail({
                         aria-current={isSelected ? "true" : undefined}
                         onPointerDown={onPointerDownSlide}
                         onPointerUp={(event) => onPointerUpSlide(index, event)}
+                        onPointerEnter={() => setHoveredIndex(index)}
+                        onPointerLeave={() =>
+                          setHoveredIndex((current) =>
+                            current === index ? null : current,
+                          )
+                        }
                         onClick={(event) => {
                           // Keyboard activation (Enter/Space) — pointer path uses pointerup
                           if (event.detail === 0) handleSlideActivate(index);
                         }}
                         className="group w-full cursor-grab border-0 bg-transparent p-0 text-left outline-none focus:outline-none focus-visible:outline-none active:cursor-grabbing"
                         style={{
-                          opacity,
+                          opacity: faceFront ? Math.max(opacity, 0.92) : opacity,
+                          transform: `rotateY(${rotateY}deg)`,
+                          transformOrigin: origin,
                           transition: reduceMotion
                             ? undefined
-                            : "opacity 180ms linear",
+                            : "transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms linear",
                         }}
                       >
                         {isSelected && !detailOpen ? (

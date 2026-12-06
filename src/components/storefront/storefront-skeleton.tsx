@@ -181,19 +181,31 @@ export function StorefrontSkeletonProductRail() {
           aria-hidden
           className="absolute top-7 right-0 left-0 h-px bg-neutral-300/80"
         />
-        <div className="flex justify-center gap-3 overflow-hidden sm:gap-6">
-          {Array.from({ length: 5 }, (_, index) => (
-            <div
-              key={index}
-              className={cn(
-                "flex w-[42%] shrink-0 flex-col items-center sm:w-[22%]",
-                index === 0 || index === 4 ? "opacity-40" : index === 2 ? "opacity-100" : "opacity-55",
-              )}
-            >
-              <StorefrontSkeleton className="mb-1 h-6 w-12 rounded-sm" />
-              <StorefrontSkeleton className="aspect-[3/4] w-full max-w-[11rem] rounded-sm sm:max-w-[13rem]" />
-            </div>
-          ))}
+        <div className="flex justify-center gap-3 overflow-hidden [perspective:1100px] sm:gap-6">
+          {Array.from({ length: 5 }, (_, index) => {
+            const offset = index - 2;
+            const tilt =
+              offset === 0 ? 0 : offset < 0 ? 48 : -48;
+            return (
+              <div
+                key={index}
+                className={cn(
+                  "flex w-[42%] shrink-0 flex-col items-center sm:w-[22%]",
+                  index === 0 || index === 4
+                    ? "opacity-40"
+                    : index === 2
+                      ? "opacity-100"
+                      : "opacity-55",
+                )}
+                style={{
+                  transform: `rotateY(${tilt}deg)`,
+                  transformOrigin: offset < 0 ? "100% 40%" : offset > 0 ? "0% 40%" : "50% 40%",
+                }}
+              >
+                <StorefrontSkeleton className="aspect-[3/4] w-full max-w-[11rem] rounded-sm sm:max-w-[13rem]" />
+              </div>
+            );
+          })}
         </div>
       </div>
       <div className="mt-10 flex flex-col items-center gap-4">

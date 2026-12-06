@@ -23,3 +23,11 @@ Fotos de modelo / Unsplash **no** alcanzan: se ven como tarjeta de catálogo.
 ## Demo Goat
 
 Assets seed en `public/demo/rail/`. `seedRailMeta` apunta `railImageUrl` / `railBackImageUrl` a esas rutas.
+
+El rail **excluye** accesorios tipo cinturón (`cinturon-de-levantamiento`): solo prendas colgables.
+
+## Motion (storefront)
+
+- Laterales: `rotateY` idle (~62°) hacia el centro (look del reel).
+- Centro activo o hover: gira a frente (`rotateY(0)`).
+- El drag/snap sigue sin parallax de scroll; el tilt es estado idle/hover, no interpolación continua del scroll.

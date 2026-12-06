@@ -13,6 +13,9 @@ import {
 
 export const RAIL_PRODUCTS_CACHE_TAG = "rail-products";
 
+/** Not garments — keep off the clothing rail. */
+const RAIL_EXCLUDED_SLUGS = new Set(["cinturon-de-levantamiento"]);
+
 export type RailBadgeTone = "dark" | "light";
 
 export type RailProduct = {
@@ -122,7 +125,12 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
   unstable_cache(
     async (): Promise<RailProduct[]> => {
       const products = await db.product.findMany({
-        where: { storeId, active: true, featured: true },
+        where: {
+          storeId,
+          active: true,
+          featured: true,
+          slug: { notIn: [...RAIL_EXCLUDED_SLUGS] },
+        },
         include: {
           variants: {
             orderBy: { price: "asc" },
@@ -133,7 +141,9 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
         take: Math.max(limit, 8),
       });
 
-      const mapped = products.map(mapRailProduct);
+      const mapped = products
+        .map(mapRailProduct)
+        .filter((item) => !RAIL_EXCLUDED_SLUGS.has(item.slug));
       const withImages = mapped.filter((item) => Boolean(item.imageUrl));
       if (withImages.length >= 5) {
         return withImages.slice(0, limit);
@@ -144,6 +154,7 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
           storeId,
           active: true,
           featured: false,
+          slug: { notIn: [...RAIL_EXCLUDED_SLUGS] },
           id: { notIn: withImages.map((item) => item.id) },
         },
         include: {
@@ -157,10 +168,13 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
       });
 
       return [...withImages, ...extra.map(mapRailProduct)]
-        .filter((item) => Boolean(item.imageUrl))
+        .filter(
+          (item) =>
+            Boolean(item.imageUrl) && !RAIL_EXCLUDED_SLUGS.has(item.slug),
+        )
         .slice(0, limit);
     },
-    ["rail-products", storeId, String(limit), "cutouts-v1"],
+    ["rail-products", storeId, String(limit), "cutouts-v2-no-belt"],
     {
       revalidate: STOREFRONT_CATALOG_REVALIDATE_SECONDS,
       tags: [RAIL_PRODUCTS_CACHE_TAG, `${RAIL_PRODUCTS_CACHE_TAG}:${storeId}`],

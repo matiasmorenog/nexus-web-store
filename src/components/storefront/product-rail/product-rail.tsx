@@ -427,8 +427,8 @@ export function ProductRail({
                     <div
                       key={product.id}
                       className={cn(
-                        "relative min-w-0 shrink-0 grow-0 basis-[52%] overflow-hidden px-0 sm:basis-[34%] md:basis-[23%] lg:basis-[16.5%]",
-                        isSelected ? "z-20" : "z-10",
+                        "relative min-w-0 shrink-0 grow-0 basis-[52%] px-0 sm:basis-[34%] md:basis-[23%] lg:basis-[16.5%]",
+                        isSelected ? "z-20" : "z-0",
                       )}
                       style={{ transformStyle: "preserve-3d" }}
                     >

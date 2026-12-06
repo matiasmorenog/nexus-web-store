@@ -12,6 +12,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import useEmblaCarousel from "embla-carousel-react";
+import { WheelGesturesPlugin } from "embla-carousel-wheel-gestures";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { RailHanger } from "@/components/storefront/product-rail/rail-hanger";
 import type { RailProduct } from "@/lib/rail-products-query";
@@ -130,14 +131,19 @@ export function ProductRail({
   const [viewSide, setViewSide] = useState<"front" | "back">("front");
   const rootRef = useRef<HTMLElement>(null);
 
-  const [emblaRef, emblaApi] = useEmblaCarousel({
-    loop: true,
-    align: "center",
-    skipSnaps: true,
-    containScroll: false,
-    dragFree: false,
-    duration: reduceMotion ? 10 : 28,
-  });
+  const [emblaRef, emblaApi] = useEmblaCarousel(
+    {
+      loop: true,
+      align: "center",
+      skipSnaps: true,
+      containScroll: false,
+      dragFree: false,
+      duration: reduceMotion ? 10 : 28,
+    },
+    // Trackpad horizontal + shift+wheel (keeps Embla snap/inertia; no forceWheelAxis
+    // so plain vertical page scroll still works over the rail)
+    [WheelGesturesPlugin()],
+  );
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
 
   const updateOpacities = useCallback(() => {

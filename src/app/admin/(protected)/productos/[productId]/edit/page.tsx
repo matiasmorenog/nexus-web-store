@@ -86,6 +86,7 @@ export default async function AdminProductEditPage({
           railSubtitle: product.railSubtitle,
           railBadgeLabel: product.railBadgeLabel,
           railBadgeTone: product.railBadgeTone,
+          railImageUrl: product.railImageUrl,
           railBackImageUrl: product.railBackImageUrl,
           railBackDetail: product.railBackDetail,
         }}

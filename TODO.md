@@ -40,7 +40,7 @@ Backlog único del proyecto (reemplaza Linear). Marcar `[x]` al mergear a `devel
 
 ## Storefront
 
-- [ ] Rail (perchero) home app1: Embla + Motion, detail Front/Back, schema rail* nullable (en PR).
+- [ ] Rail (perchero) home app1: Embla + Motion, cutouts WebP transparentes (`docs/rail-cutouts.md`; en PR).
 
 ## Admin / módulos
 

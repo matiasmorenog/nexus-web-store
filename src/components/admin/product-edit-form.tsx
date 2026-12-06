@@ -38,6 +38,7 @@ type ProductEditFormProps = {
     railSubtitle: string | null;
     railBadgeLabel: string | null;
     railBadgeTone: string | null;
+    railImageUrl: string | null;
     railBackImageUrl: string | null;
     railBackDetail: string | null;
   };
@@ -187,8 +188,8 @@ export function ProductEditForm({
             <div className="sm:col-span-2 border-t border-neutral-200 pt-4">
               <p className="text-sm font-medium text-neutral-800">Rail (perchero)</p>
               <p className="mt-1 text-xs text-neutral-500">
-                Opcional. Aparece en la sección Rail del home (app1). Badge vacío
-                puede autocompletarse (NEW / stock bajo).
+                Cutout PNG/WebP transparente con gancho (sin fondo de catálogo).
+                Badge vacío puede autocompletarse (NEW / stock bajo).
               </p>
             </div>
             <div className="sm:col-span-2">
@@ -222,12 +223,21 @@ export function ProductEditForm({
               </select>
             </div>
             <div className="sm:col-span-2">
-              <Label htmlFor="railBackImageUrl">Imagen espalda (URL)</Label>
+              <Label htmlFor="railImageUrl">Cutout frente (URL PNG/WebP)</Label>
+              <Input
+                id="railImageUrl"
+                name="railImageUrl"
+                defaultValue={product.railImageUrl ?? ""}
+                placeholder="/demo/rail/slug.webp"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label htmlFor="railBackImageUrl">Cutout espalda (URL)</Label>
               <Input
                 id="railBackImageUrl"
                 name="railBackImageUrl"
                 defaultValue={product.railBackImageUrl ?? ""}
-                placeholder="https://…"
+                placeholder="/demo/rail/slug-back.webp"
               />
             </div>
             <div className="sm:col-span-2">

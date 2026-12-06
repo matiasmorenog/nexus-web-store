@@ -67,11 +67,19 @@ function GarmentVisual({
     side === "back" && product.backImageUrl
       ? product.backImageUrl
       : product.imageUrl;
+  const showSvgHanger = !product.includesHanger;
 
   return (
     <div className={cn("relative flex w-full flex-col items-center", className)}>
-      <RailHanger className="relative z-20 -mb-1 h-7 w-14 text-neutral-500 sm:h-8 sm:w-16" />
-      <div className="relative aspect-[3/4] w-full max-w-[11.5rem] sm:max-w-[13.5rem] md:max-w-[15rem]">
+      {showSvgHanger ? (
+        <RailHanger className="relative z-20 -mb-1 h-7 w-14 text-neutral-500 sm:h-8 sm:w-16" />
+      ) : null}
+      <div
+        className={cn(
+          "relative w-full max-w-[12rem] sm:max-w-[14rem] md:max-w-[15.5rem]",
+          showSvgHanger ? "aspect-[3/4]" : "aspect-[3/4.2]",
+        )}
+      >
         {product.badgeLabel ? (
           <RailBadge label={product.badgeLabel} tone={product.badgeTone} />
         ) : null}
@@ -79,10 +87,11 @@ function GarmentVisual({
           src={src}
           alt={product.name}
           fill
-          sizes="(max-width: 640px) 42vw, (max-width: 1024px) 22vw, 240px"
+          sizes="(max-width: 640px) 42vw, (max-width: 1024px) 22vw, 248px"
           priority={priority}
           loading={priority ? "eager" : "lazy"}
-          className="object-contain object-top drop-shadow-[0_18px_28px_rgba(0,0,0,0.14)]"
+          className="bg-transparent object-contain object-top drop-shadow-[0_22px_30px_rgba(0,0,0,0.18)]"
+          unoptimized={src.startsWith("/demo/")}
         />
       </div>
     </div>

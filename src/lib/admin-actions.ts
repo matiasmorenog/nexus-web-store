@@ -256,6 +256,7 @@ async function updateProductImpl(productId: string, formData: FormData) {
       railSubtitle: emptyToNull(formData.get("railSubtitle")),
       railBadgeLabel: emptyToNull(formData.get("railBadgeLabel")),
       railBadgeTone,
+      railImageUrl: emptyToNull(formData.get("railImageUrl")),
       railBackImageUrl: emptyToNull(formData.get("railBackImageUrl")),
       railBackDetail: emptyToNull(formData.get("railBackDetail")),
     },

@@ -25,6 +25,7 @@ type ProductEditSectionsProps = {
     railSubtitle: string | null;
     railBadgeLabel: string | null;
     railBadgeTone: string | null;
+    railImageUrl: string | null;
     railBackImageUrl: string | null;
     railBackDetail: string | null;
   };

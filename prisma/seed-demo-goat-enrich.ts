@@ -431,26 +431,32 @@ const RAIL_BADGE_SEED: Array<{
 ];
 
 async function seedRailMeta(prisma: PrismaClient, storeId: string) {
+  const { existsSync } = await import("node:fs");
+  const path = await import("node:path");
   const featured = await prisma.product.findMany({
     where: { storeId, featured: true, active: true },
-    include: {
-      variants: {
-        select: { imageUrl: true },
-        orderBy: { price: "asc" },
-      },
-    },
     take: 8,
   });
 
   for (let index = 0; index < featured.length; index += 1) {
     const product = featured[index];
     const badge = RAIL_BADGE_SEED[index % RAIL_BADGE_SEED.length];
-    const front = product.variants[0]?.imageUrl ?? null;
-    const alt =
-      featured[(index + 1) % featured.length]?.variants[0]?.imageUrl ?? null;
-    const backCandidate = product.variants.find(
-      (variant) => variant.imageUrl && variant.imageUrl !== front,
-    )?.imageUrl;
+    const frontCutout = `/demo/rail/${product.slug}.webp`;
+    const backCutout = `/demo/rail/${product.slug}-back.webp`;
+    const frontAbs = path.join(
+      process.cwd(),
+      "public",
+      "demo",
+      "rail",
+      `${product.slug}.webp`,
+    );
+    const backAbs = path.join(
+      process.cwd(),
+      "public",
+      "demo",
+      "rail",
+      `${product.slug}-back.webp`,
+    );
 
     await prisma.product.update({
       where: { id: product.id },
@@ -459,8 +465,12 @@ async function seedRailMeta(prisma: PrismaClient, storeId: string) {
           product.description.split(/[.!?]/)[0]?.trim().slice(0, 110) || null,
         railBadgeLabel: badge.label,
         railBadgeTone: badge.tone,
-        railBackImageUrl: backCandidate ?? alt,
-        railBackDetail: `Vista espalda · ${product.category}`,
+        // Transparent hanger cutouts (public/demo/rail). Not catalog plates.
+        railImageUrl: existsSync(frontAbs) ? frontCutout : null,
+        railBackImageUrl: existsSync(backAbs) ? backCutout : null,
+        railBackDetail: existsSync(backAbs)
+          ? `Vista espalda · ${product.category}`
+          : null,
       },
     });
   }

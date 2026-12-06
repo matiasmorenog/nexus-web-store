@@ -2,6 +2,11 @@ import { revalidateTag, unstable_cache } from "next/cache";
 import { STOREFRONT_CATALOG_REVALIDATE_SECONDS } from "@/lib/cache-ttl";
 import { db } from "@/lib/db";
 import {
+  railImageIncludesHanger,
+  resolveRailBackImageUrl,
+  resolveRailImageUrl,
+} from "@/lib/rail-assets";
+import {
   getProductCardImages,
   partitionVariantsForCard,
 } from "@/lib/variant-images";
@@ -19,6 +24,8 @@ export type RailProduct = {
   backDetail: string | null;
   imageUrl: string;
   backImageUrl: string | null;
+  /** True when image is a transparent hanger cutout (no SVG hanger overlay). */
+  includesHanger: boolean;
   badgeLabel: string | null;
   badgeTone: RailBadgeTone;
   stockTotal: number;
@@ -53,6 +60,64 @@ function deriveBadgeLabel(
   return null;
 }
 
+type ProductRow = {
+  id: string;
+  slug: string;
+  name: string;
+  category: string;
+  description: string;
+  createdAt: Date;
+  railSubtitle: string | null;
+  railBadgeLabel: string | null;
+  railBadgeTone: string | null;
+  railImageUrl: string | null;
+  railBackImageUrl: string | null;
+  railBackDetail: string | null;
+  variants: {
+    imageUrl: string;
+    price: unknown;
+    stock: number;
+    color: string;
+  }[];
+};
+
+function mapRailProduct(product: ProductRow): RailProduct {
+  const { displayVariants } = partitionVariantsForCard(product.variants);
+  const cardImages = getProductCardImages(displayVariants);
+  const stockTotal = product.variants.reduce(
+    (sum, variant) => sum + variant.stock,
+    0,
+  );
+  const imageUrl = resolveRailImageUrl({
+    slug: product.slug,
+    railImageUrl: product.railImageUrl,
+    catalogImageUrl: cardImages.imageUrl,
+  });
+  const backImageUrl = resolveRailBackImageUrl({
+    slug: product.slug,
+    railBackImageUrl: product.railBackImageUrl,
+  });
+
+  return {
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    category: product.category,
+    subtitle: product.railSubtitle?.trim() || firstSentence(product.description),
+    backDetail: product.railBackDetail?.trim() || null,
+    imageUrl,
+    backImageUrl,
+    includesHanger: railImageIncludesHanger(imageUrl),
+    badgeLabel: deriveBadgeLabel(
+      product.railBadgeLabel,
+      stockTotal,
+      product.createdAt,
+    ),
+    badgeTone: normalizeBadgeTone(product.railBadgeTone),
+    stockTotal,
+  };
+}
+
 const getCachedRailProducts = (storeId: string, limit: number) =>
   unstable_cache(
     async (): Promise<RailProduct[]> => {
@@ -68,36 +133,7 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
         take: Math.max(limit, 8),
       });
 
-      const mapped = products.map((product) => {
-        const { displayVariants } = partitionVariantsForCard(product.variants);
-        const cardImages = getProductCardImages(displayVariants);
-        const stockTotal = product.variants.reduce(
-          (sum, variant) => sum + variant.stock,
-          0,
-        );
-        const subtitle =
-          product.railSubtitle?.trim() || firstSentence(product.description);
-
-        return {
-          id: product.id,
-          slug: product.slug,
-          name: product.name,
-          category: product.category,
-          subtitle,
-          backDetail: product.railBackDetail?.trim() || null,
-          imageUrl: cardImages.imageUrl,
-          backImageUrl: product.railBackImageUrl?.trim() || null,
-          badgeLabel: deriveBadgeLabel(
-            product.railBadgeLabel,
-            stockTotal,
-            product.createdAt,
-          ),
-          badgeTone: normalizeBadgeTone(product.railBadgeTone),
-          stockTotal,
-        } satisfies RailProduct;
-      });
-
-      // Prefer products with images; pad with recent actives if featured < 5
+      const mapped = products.map(mapRailProduct);
       const withImages = mapped.filter((item) => Boolean(item.imageUrl));
       if (withImages.length >= 5) {
         return withImages.slice(0, limit);
@@ -120,38 +156,11 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
         take: limit - withImages.length,
       });
 
-      const extras = extra.map((product) => {
-        const { displayVariants } = partitionVariantsForCard(product.variants);
-        const cardImages = getProductCardImages(displayVariants);
-        const stockTotal = product.variants.reduce(
-          (sum, variant) => sum + variant.stock,
-          0,
-        );
-        return {
-          id: product.id,
-          slug: product.slug,
-          name: product.name,
-          category: product.category,
-          subtitle:
-            product.railSubtitle?.trim() || firstSentence(product.description),
-          backDetail: product.railBackDetail?.trim() || null,
-          imageUrl: cardImages.imageUrl,
-          backImageUrl: product.railBackImageUrl?.trim() || null,
-          badgeLabel: deriveBadgeLabel(
-            product.railBadgeLabel,
-            stockTotal,
-            product.createdAt,
-          ),
-          badgeTone: normalizeBadgeTone(product.railBadgeTone),
-          stockTotal,
-        } satisfies RailProduct;
-      });
-
-      return [...withImages, ...extras]
+      return [...withImages, ...extra.map(mapRailProduct)]
         .filter((item) => Boolean(item.imageUrl))
         .slice(0, limit);
     },
-    ["rail-products", storeId, String(limit)],
+    ["rail-products", storeId, String(limit), "cutouts-v1"],
     {
       revalidate: STOREFRONT_CATALOG_REVALIDATE_SECONDS,
       tags: [RAIL_PRODUCTS_CACHE_TAG, `${RAIL_PRODUCTS_CACHE_TAG}:${storeId}`],

@@ -389,6 +389,16 @@ model Product {
   hasSize     Boolean  @default(true)
   /** When false, hidden from storefront and checkout; admin shows it only under the "desactivado" filter. */
   active      Boolean  @default(true)
+  /** Optional Rail (perchero) section: subtitle under the name in detail view. */
+  railSubtitle     String?
+  /** Optional Rail badge text (e.g. NEW, -20%, ONLY 2 LEFT). */
+  railBadgeLabel   String?
+  /** Rail badge tone: "dark" | "light". Null defaults to dark. */
+  railBadgeTone    String?
+  /** Optional back-view image for Front/Back toggle in Rail detail. */
+  railBackImageUrl String?
+  /** Optional copy shown when Back is selected in Rail detail. */
+  railBackDetail   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

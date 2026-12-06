@@ -168,18 +168,47 @@ export function StorefrontSkeletonFeaturedProducts() {
   );
 }
 
+/** Matches ProductRail layout: eyebrow, rail line, hanging slides, name + pill CTA. */
+export function StorefrontSkeletonProductRail() {
+  return (
+    <StorefrontSkeletonRegion
+      label="Cargando colección"
+      className="bg-[#f3f2ef] px-4 py-10 sm:px-6 sm:py-12"
+    >
+      <StorefrontSkeleton className="mx-auto h-3 w-64 max-w-full rounded-sm" />
+      <div className="relative mt-10">
+        <div
+          aria-hidden
+          className="absolute top-7 right-0 left-0 h-px bg-neutral-300/80"
+        />
+        <div className="flex justify-center gap-3 overflow-hidden sm:gap-6">
+          {Array.from({ length: 5 }, (_, index) => (
+            <div
+              key={index}
+              className={cn(
+                "flex w-[42%] shrink-0 flex-col items-center sm:w-[22%]",
+                index === 0 || index === 4 ? "opacity-40" : index === 2 ? "opacity-100" : "opacity-55",
+              )}
+            >
+              <StorefrontSkeleton className="mb-1 h-6 w-12 rounded-sm" />
+              <StorefrontSkeleton className="aspect-[3/4] w-full max-w-[11rem] rounded-sm sm:max-w-[13rem]" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="mt-10 flex flex-col items-center gap-4">
+        <StorefrontSkeleton className="h-6 w-48 max-w-full" />
+        <StorefrontSkeleton className="h-10 w-48 rounded-full" />
+      </div>
+    </StorefrontSkeletonRegion>
+  );
+}
+
 export function StorefrontSkeletonHomePage() {
   return (
     <StorefrontSkeletonRegion label="Cargando tienda">
       <StorefrontSkeleton className="h-[70vh] min-h-[400px] w-full rounded-none" />
-      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-        <StorefrontSkeleton className="mx-auto mb-8 h-8 w-36" />
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {Array.from({ length: 4 }, (_, index) => (
-            <StorefrontSkeleton key={index} className="aspect-square storefront-card" />
-          ))}
-        </div>
-      </div>
+      <StorefrontSkeletonProductRail />
       <div className="bg-neutral-50 py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mb-8 flex items-end justify-between">
@@ -187,6 +216,14 @@ export function StorefrontSkeletonHomePage() {
             <StorefrontSkeleton className="h-4 w-20" />
           </div>
           <StorefrontSkeletonFeaturedProducts />
+        </div>
+      </div>
+      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+        <StorefrontSkeleton className="mx-auto mb-8 h-8 w-36" />
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          {Array.from({ length: 4 }, (_, index) => (
+            <StorefrontSkeleton key={index} className="aspect-square storefront-card" />
+          ))}
         </div>
       </div>
     </StorefrontSkeletonRegion>

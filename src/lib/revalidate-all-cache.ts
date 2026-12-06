@@ -6,6 +6,7 @@ import {
 import { revalidateCatalogIndexCache } from "@/lib/catalog-index-query";
 import { revalidateFeaturedProductsCache } from "@/lib/featured-products-query";
 import { INFO_PAGE_SLUGS } from "@/lib/info-pages";
+import { revalidateRailProductsCache } from "@/lib/rail-products-query";
 import { STORE_CACHE_TAG } from "@/lib/store-context";
 import { revalidateStorefrontProductsCache } from "@/lib/storefront-products-query";
 
@@ -19,6 +20,7 @@ export function revalidateAllStoreCache(
   revalidateTag(adminProductsSummaryCacheTag(storeId), { expire: 0 });
   revalidateCatalogIndexCache();
   revalidateFeaturedProductsCache();
+  revalidateRailProductsCache();
   revalidateStorefrontProductsCache();
 
   revalidatePath("/");

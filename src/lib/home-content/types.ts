@@ -7,6 +7,7 @@ export const HOME_SECTION_TYPES = [
   "hero.carousel",
   "features.bar",
   "categories.grid",
+  "products.rail",
   "featured.products",
   "promo.banner",
   "newsletter",
@@ -87,6 +88,13 @@ const featuredProductsContentSchema = z.object({
   viewAllHref: z.string().min(1).max(500),
 });
 
+const productsRailContentSchema = z.object({
+  eyebrow: z.string().max(120),
+  ctaLabel: z.string().max(80),
+  ctaHref: z.string().min(1).max(500),
+  limit: z.number().int().min(3).max(16).optional(),
+});
+
 const promoBannerContentSchema = z.object({
   eyebrow: z.string().max(120),
   title: z.string().max(120),
@@ -129,6 +137,10 @@ export const homeSectionSchema = z.discriminatedUnion("type", [
     content: categoriesGridContentSchema,
   }),
   sectionBaseSchema.extend({
+    type: z.literal("products.rail"),
+    content: productsRailContentSchema,
+  }),
+  sectionBaseSchema.extend({
     type: z.literal("featured.products"),
     content: featuredProductsContentSchema,
   }),
@@ -154,6 +166,7 @@ export type HeroCarouselContent = z.infer<typeof heroCarouselContentSchema>;
 export type FeaturesBarContent = z.infer<typeof featuresBarContentSchema>;
 export type CategoriesGridContent = z.infer<typeof categoriesGridContentSchema>;
 export type FeaturedProductsContent = z.infer<typeof featuredProductsContentSchema>;
+export type ProductsRailContent = z.infer<typeof productsRailContentSchema>;
 export type PromoBannerContent = z.infer<typeof promoBannerContentSchema>;
 export type NewsletterContent = z.infer<typeof newsletterContentSchema>;
 export type HeroCarouselSlide = z.infer<typeof heroCarouselSlideSchema>;

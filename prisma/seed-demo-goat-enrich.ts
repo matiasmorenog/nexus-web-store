@@ -415,7 +415,58 @@ export type GoatEnrichSummary = {
   crmCustomers: number;
   crmSegments: number;
   wishlistItems: number;
+  railProducts: number;
 };
+
+const RAIL_BADGE_SEED: Array<{
+  label: string | null;
+  tone: "dark" | "light" | null;
+}> = [
+  { label: "-20%", tone: "dark" },
+  { label: "ONLY 2 LEFT", tone: "light" },
+  { label: "NEW", tone: "light" },
+  { label: "-15%", tone: "dark" },
+  { label: "NEW", tone: "dark" },
+  { label: null, tone: null },
+];
+
+async function seedRailMeta(prisma: PrismaClient, storeId: string) {
+  const featured = await prisma.product.findMany({
+    where: { storeId, featured: true, active: true },
+    include: {
+      variants: {
+        select: { imageUrl: true },
+        orderBy: { price: "asc" },
+      },
+    },
+    take: 8,
+  });
+
+  for (let index = 0; index < featured.length; index += 1) {
+    const product = featured[index];
+    const badge = RAIL_BADGE_SEED[index % RAIL_BADGE_SEED.length];
+    const front = product.variants[0]?.imageUrl ?? null;
+    const alt =
+      featured[(index + 1) % featured.length]?.variants[0]?.imageUrl ?? null;
+    const backCandidate = product.variants.find(
+      (variant) => variant.imageUrl && variant.imageUrl !== front,
+    )?.imageUrl;
+
+    await prisma.product.update({
+      where: { id: product.id },
+      data: {
+        railSubtitle:
+          product.description.split(/[.!?]/)[0]?.trim().slice(0, 110) || null,
+        railBadgeLabel: badge.label,
+        railBadgeTone: badge.tone,
+        railBackImageUrl: backCandidate ?? alt,
+        railBackDetail: `Vista espalda · ${product.category}`,
+      },
+    });
+  }
+
+  return featured.length;
+}
 
 export async function enrichGoatDemo(
   prisma: PrismaClient,
@@ -449,6 +500,7 @@ export async function enrichGoatDemo(
     userByEmail,
     now,
   );
+  const railProducts = await seedRailMeta(prisma, storeId);
 
   return {
     storeSlug: GOAT_DEMO_STORE_SLUG,
@@ -458,6 +510,7 @@ export async function enrichGoatDemo(
     crmCustomers: crm.customers,
     crmSegments: crm.segments,
     wishlistItems,
+    railProducts,
   };
 }
 

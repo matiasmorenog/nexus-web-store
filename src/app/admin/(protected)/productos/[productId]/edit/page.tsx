@@ -83,6 +83,11 @@ export default async function AdminProductEditPage({
           promo2x1: product.promo2x1,
           active: product.active,
           hasSize: product.hasSize,
+          railSubtitle: product.railSubtitle,
+          railBadgeLabel: product.railBadgeLabel,
+          railBadgeTone: product.railBadgeTone,
+          railBackImageUrl: product.railBackImageUrl,
+          railBackDetail: product.railBackDetail,
         }}
         promo2x1Selectable={promo2x1Selectable}
         canManage={canManageProducts}

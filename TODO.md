@@ -38,6 +38,10 @@ Backlog único del proyecto (reemplaza Linear). Marcar `[x]` al mergear a `devel
 - [ ] Onboarding de tiendas sin desarrollador + billing automático por tier (`docs/modules-pricing.md`).
 - [ ] Subida de logo por tienda desde el admin (hoy el logo vive en código; recién hace falta con el onboarding).
 
+## Storefront
+
+- [ ] Rail (perchero) home app1: Embla + Motion, detail Front/Back, schema rail* nullable (en PR).
+
 ## Admin / módulos
 
 - [x] CRM full: KPIs, filtros, segmentos, WhatsApp ficha, export CSV (dejar de ser “lite”).

@@ -30,6 +30,7 @@ const SECTION_LABELS: Record<HomeSectionType, string> = {
   "hero.carousel": "Hero carrusel",
   "features.bar": "Barra de beneficios",
   "categories.grid": "Categorías",
+  "products.rail": "Rail (perchero)",
   "featured.products": "Productos destacados",
   "promo.banner": "Banner promocional",
   newsletter: "Newsletter",
@@ -456,6 +457,38 @@ function SectionFields({
             </AdminFormGrid>
           ))}
         </div>
+      );
+
+    case "products.rail":
+      return (
+        <AdminFormGrid>
+          <div className="sm:col-span-2">
+            <TextField
+              id={`${section.id}-eyebrow`}
+              label="Eyebrow (arriba del rail)"
+              value={section.content.eyebrow}
+              onChange={(eyebrow) =>
+                onChange({ ...section, content: { ...section.content, eyebrow } })
+              }
+            />
+          </div>
+          <TextField
+            id={`${section.id}-cta-label`}
+            label="CTA — texto"
+            value={section.content.ctaLabel}
+            onChange={(ctaLabel) =>
+              onChange({ ...section, content: { ...section.content, ctaLabel } })
+            }
+          />
+          <TextField
+            id={`${section.id}-cta-href`}
+            label="CTA — link"
+            value={section.content.ctaHref}
+            onChange={(ctaHref) =>
+              onChange({ ...section, content: { ...section.content, ctaHref } })
+            }
+          />
+        </AdminFormGrid>
       );
 
     case "featured.products":

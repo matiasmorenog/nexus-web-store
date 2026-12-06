@@ -30,7 +30,8 @@ El rail **excluye** accesorios tipo cinturón (`cinturon-de-levantamiento`): sol
 
 - Laterales: `rotateY` idle (~88°, perfil casi de canto) + pack hacia el centro (menos gap).
 - Centro activo o hover: volteo completo a frente (`rotateY(0)`).
-- Detail: prenda al frente, blur del resto del rail, swatches de color desde `ProductVariant.color` (sin schema nuevo).
+- Detail: solo la prenda activa (rail oculto). Swatches = círculos hex; retinten el cutout (`mix-blend-mode: color` + mask), nunca thumbs de catálogo.
+- Rail solo admite cutouts transparentes (`includesHanger`); sin placas opacas.
 - El drag/snap sigue sin parallax de scroll; el tilt es estado idle/hover, no interpolación continua del scroll.
 
 ## Variedad demo (Goat)

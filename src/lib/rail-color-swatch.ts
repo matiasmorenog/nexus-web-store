@@ -27,8 +27,6 @@ const COLOR_HEX: Record<string, string> = {
 export type RailColorOption = {
   label: string;
   hex: string;
-  /** First variant image for this color (catalog fallback in detail). */
-  imageUrl: string | null;
 };
 
 export function railColorHex(label: string): string {
@@ -42,24 +40,31 @@ export function railColorHex(label: string): string {
 }
 
 export function buildRailColorOptions(
-  variants: { color: string; imageUrl: string | null; stock: number }[],
+  variants: { color: string; stock: number }[],
 ): RailColorOption[] {
   const byColor = new Map<string, RailColorOption>();
   for (const variant of variants) {
     const label = variant.color.trim();
-    if (!label) continue;
-    const existing = byColor.get(label);
-    if (!existing) {
-      byColor.set(label, {
-        label,
-        hex: railColorHex(label),
-        imageUrl: variant.imageUrl || null,
-      });
-      continue;
-    }
-    if (!existing.imageUrl && variant.imageUrl) {
-      existing.imageUrl = variant.imageUrl;
-    }
+    if (!label || byColor.has(label)) continue;
+    byColor.set(label, {
+      label,
+      hex: railColorHex(label),
+    });
   }
   return [...byColor.values()];
+}
+
+/**
+ * Recolor a transparent cutout without swapping to catalog thumbs.
+ * Returns null when the selected color matches the hero (keep original art).
+ */
+export function railTintHex(options: {
+  selectedHex: string | null | undefined;
+  heroHex: string | null | undefined;
+}): string | null {
+  const selected = options.selectedHex?.toLowerCase();
+  const hero = options.heroHex?.toLowerCase();
+  if (!selected || !hero) return null;
+  if (selected === hero) return null;
+  return options.selectedHex ?? null;
 }

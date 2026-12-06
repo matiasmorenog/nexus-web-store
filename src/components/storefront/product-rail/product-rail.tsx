@@ -15,7 +15,10 @@ import useEmblaCarousel from "embla-carousel-react";
 import { WheelGesturesPlugin } from "embla-carousel-wheel-gestures";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { RailHanger } from "@/components/storefront/product-rail/rail-hanger";
-import type { RailColorOption } from "@/lib/rail-color-swatch";
+import {
+  railTintHex,
+  type RailColorOption,
+} from "@/lib/rail-color-swatch";
 import type { RailProduct } from "@/lib/rail-products-query";
 import { cn } from "@/lib/utils";
 
@@ -75,20 +78,23 @@ function GarmentVisual({
   side,
   priority,
   className,
-  imageOverride,
+  tintHex,
+  showBadge = true,
 }: {
   product: RailProduct;
   side: "front" | "back";
   priority?: boolean;
   className?: string;
-  imageOverride?: string | null;
+  /** Recolor cutout via masked blend — never swap to catalog thumbs. */
+  tintHex?: string | null;
+  showBadge?: boolean;
 }) {
   const src =
-    imageOverride ||
-    (side === "back" && product.backImageUrl
+    side === "back" && product.backImageUrl
       ? product.backImageUrl
-      : product.imageUrl);
-  const usingCutout = product.includesHanger && !imageOverride;
+      : product.imageUrl;
+  const usingCutout = product.includesHanger;
+  const tint = tintHex?.trim() || null;
 
   return (
     <div className={cn("relative flex w-full flex-col items-center", className)}>
@@ -101,7 +107,7 @@ function GarmentVisual({
           usingCutout ? "aspect-[3/4.2]" : "aspect-[3/4]",
         )}
       >
-        {product.badgeLabel ? (
+        {showBadge && product.badgeLabel ? (
           <RailBadge label={product.badgeLabel} tone={product.badgeTone} />
         ) : null}
         <Image
@@ -114,6 +120,25 @@ function GarmentVisual({
           className="bg-transparent object-contain object-top drop-shadow-[0_22px_30px_rgba(0,0,0,0.18)]"
           unoptimized={src.startsWith("/demo/")}
         />
+        {tint ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundColor: tint,
+              mixBlendMode: "color",
+              opacity: 0.92,
+              WebkitMaskImage: `url(${src})`,
+              WebkitMaskSize: "contain",
+              WebkitMaskRepeat: "no-repeat",
+              WebkitMaskPosition: "top center",
+              maskImage: `url(${src})`,
+              maskSize: "contain",
+              maskRepeat: "no-repeat",
+              maskPosition: "top center",
+            }}
+          />
+        ) : null}
       </div>
     </div>
   );
@@ -240,18 +265,16 @@ export function ProductRail({
   const active = products[selectedIndex] ?? products[0];
   const canToggleBack = Boolean(active?.backImageUrl);
   const activeColors = active?.colors ?? [];
+  const heroColor = activeColors[0] ?? null;
   const colorLabel =
     selectedColor && activeColors.some((c) => c.label === selectedColor)
       ? selectedColor
-      : (activeColors[0]?.label ?? null);
+      : (heroColor?.label ?? null);
   const colorOption = activeColors.find((c) => c.label === colorLabel) ?? null;
-  // Keep cutout when color matches primary rail look; otherwise show variant plate
-  const detailImageOverride =
-    colorOption &&
-    activeColors[0] &&
-    colorOption.label !== activeColors[0].label
-      ? colorOption.imageUrl
-      : null;
+  const detailTint = railTintHex({
+    selectedHex: colorOption?.hex,
+    heroHex: heroColor?.hex,
+  });
 
   const openDetail = useCallback(() => {
     setViewSide("front");
@@ -356,8 +379,8 @@ export function ProductRail({
         <p
           id={labelId}
           className={cn(
-            "text-center text-[11px] font-medium tracking-[0.22em] text-neutral-500 uppercase transition-[filter,opacity] duration-300 sm:text-xs",
-            detailOpen ? "opacity-40 blur-[6px]" : "opacity-100",
+            "text-center text-[11px] font-medium tracking-[0.22em] text-neutral-500 uppercase transition-opacity duration-300 sm:text-xs",
+            detailOpen ? "opacity-0" : "opacity-100",
           )}
         >
           {eyebrow}
@@ -367,18 +390,20 @@ export function ProductRail({
           <div
             aria-hidden
             className={cn(
-              "pointer-events-none absolute top-[1.65rem] right-0 left-0 z-30 h-px bg-neutral-400/80 transition-[opacity,filter] duration-300 sm:top-[1.85rem]",
-              detailOpen ? "opacity-30 blur-[2px]" : "opacity-100",
+              "pointer-events-none absolute top-[1.65rem] right-0 left-0 z-30 h-px bg-neutral-400/80 transition-opacity duration-300 sm:top-[1.85rem]",
+              detailOpen ? "opacity-0" : "opacity-100",
             )}
           />
 
           <div
             className={cn(
-              "transition-[filter,opacity,transform] duration-400",
+              "transition-opacity duration-300",
+              // Detail: hide rail entirely — only the focused cutout in the overlay
               detailOpen
-                ? "pointer-events-none scale-[0.985] opacity-55 blur-md duration-300"
-                : "opacity-100 duration-300",
+                ? "pointer-events-none invisible absolute inset-0 opacity-0"
+                : "relative opacity-100",
             )}
+            aria-hidden={detailOpen}
           >
             <div
               className="overflow-hidden [perspective:1200px]"
@@ -398,17 +423,13 @@ export function ProductRail({
                   const rotateY = sideTiltDeg(offset, faceFront);
                   const origin =
                     offset < 0 ? "100% 40%" : offset > 0 ? "0% 40%" : "50% 40%";
-                  // Pull sideways garments toward center so edge-on profiles sit denser
-                  const packX =
-                    faceFront || offset === 0
-                      ? 0
-                      : offset < 0
-                        ? 18
-                        : -18;
                   return (
                     <div
                       key={product.id}
-                      className="relative min-w-0 shrink-0 grow-0 basis-[52%] px-0 sm:basis-[34%] md:basis-[23%] lg:basis-[16.5%]"
+                      className={cn(
+                        "relative min-w-0 shrink-0 grow-0 basis-[52%] overflow-hidden px-0 sm:basis-[34%] md:basis-[23%] lg:basis-[16.5%]",
+                        isSelected ? "z-20" : "z-10",
+                      )}
                       style={{ transformStyle: "preserve-3d" }}
                     >
                       <button
@@ -433,7 +454,7 @@ export function ProductRail({
                         className="group w-full cursor-grab border-0 bg-transparent p-0 text-left outline-none focus:outline-none focus-visible:outline-none active:cursor-grabbing"
                         style={{
                           opacity: faceFront ? Math.max(opacity, 0.92) : opacity,
-                          transform: `translateX(${packX}%) rotateY(${rotateY}deg)`,
+                          transform: `rotateY(${rotateY}deg)`,
                           transformOrigin: origin,
                           transition: reduceMotion
                             ? undefined
@@ -468,8 +489,8 @@ export function ProductRail({
 
           <div
             className={cn(
-              "mt-auto flex flex-col items-center pt-8 transition-[filter,opacity] duration-300",
-              detailOpen ? "pointer-events-none opacity-30 blur-[6px]" : "opacity-100",
+              "mt-auto flex flex-col items-center pt-8 transition-opacity duration-300",
+              detailOpen ? "pointer-events-none invisible opacity-0" : "opacity-100",
             )}
           >
             <div className="relative h-8 w-full max-w-md text-center">
@@ -498,17 +519,12 @@ export function ProductRail({
             {detailOpen ? (
               <motion.div
                 key="rail-detail"
-                className="absolute inset-0 z-50 flex flex-col items-center justify-center px-4"
+                className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#f3f2ef] px-4"
                 initial={reduceMotion ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={reduceMotion ? undefined : { opacity: 0 }}
                 transition={FADE}
               >
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-0 bg-[#f3f2ef]/45 backdrop-blur-[2px]"
-                />
-
                 <button
                   type="button"
                   onClick={closeDetail}
@@ -530,9 +546,8 @@ export function ProductRail({
                     product={active}
                     side={viewSide}
                     priority
-                    imageOverride={
-                      viewSide === "front" ? detailImageOverride : null
-                    }
+                    tintHex={viewSide === "front" ? detailTint : null}
+                    showBadge={false}
                   />
                 </motion.div>
 

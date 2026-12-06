@@ -20,7 +20,7 @@ export const RAIL_PRODUCTS_CACHE_TAG = "rail-products";
 /** Not garments — keep off the clothing rail. */
 const RAIL_EXCLUDED_SLUGS = new Set(["cinturon-de-levantamiento"]);
 
-/** Prefer hangable variety (hoodies + tops) over all-black athleisure. */
+/** Prefer hangable variety (hoodies + tops). Only cutout assets reach the rail. */
 const RAIL_PREFERRED_SLUGS = [
   "hoodie-oversize-post-wod",
   "buzo-french-terry",
@@ -29,7 +29,7 @@ const RAIL_PREFERRED_SLUGS = [
   "buzo-half-zip-performance",
   "remera-dry-fit-wod",
   "top-deportivo-sin-mangas",
-  "remera-box-fit-hombre",
+  "legging-seamless-cintura-alta",
 ] as const;
 
 export type RailBadgeTone = "dark" | "light";
@@ -122,7 +122,6 @@ function mapRailProduct(product: ProductRow): RailProduct {
     buildRailColorOptions(
       product.variants.map((variant) => ({
         color: variant.color,
-        imageUrl: variant.imageUrl,
         stock: variant.stock,
       })),
     ),
@@ -222,11 +221,15 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
       const mapped = preferRailOrder(
         [...preferred, ...featured]
           .map(mapRailProduct)
-          .filter((item) => !RAIL_EXCLUDED_SLUGS.has(item.slug)),
+          .filter(
+            (item) =>
+              !RAIL_EXCLUDED_SLUGS.has(item.slug) && item.includesHanger,
+          ),
       );
-      const withImages = mapped.filter((item) => Boolean(item.imageUrl));
-      if (withImages.length >= 5) {
-        return withImages.slice(0, limit);
+      // Never put catalog plates (opaque photos) on the rail — cutouts only.
+      const withCutouts = mapped.filter((item) => item.includesHanger);
+      if (withCutouts.length >= 5) {
+        return withCutouts.slice(0, limit);
       }
 
       const extra = await db.product.findMany({
@@ -237,10 +240,10 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
           slug: {
             notIn: [
               ...RAIL_EXCLUDED_SLUGS,
-              ...withImages.map((item) => item.slug),
+              ...withCutouts.map((item) => item.slug),
             ],
           },
-          id: { notIn: withImages.map((item) => item.id) },
+          id: { notIn: withCutouts.map((item) => item.id) },
         },
         include: {
           variants: {
@@ -249,17 +252,17 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
           },
         },
         orderBy: { createdAt: "desc" },
-        take: limit - withImages.length,
+        take: Math.max(limit * 2, 12),
       });
 
       return preferRailOrder(
-        [...withImages, ...extra.map(mapRailProduct)].filter(
+        [...withCutouts, ...extra.map(mapRailProduct)].filter(
           (item) =>
-            Boolean(item.imageUrl) && !RAIL_EXCLUDED_SLUGS.has(item.slug),
+            item.includesHanger && !RAIL_EXCLUDED_SLUGS.has(item.slug),
         ),
       ).slice(0, limit);
     },
-    ["rail-products", storeId, String(limit), "cutouts-v3-hoodies-colors"],
+    ["rail-products", storeId, String(limit), "cutouts-v4-no-catalog-plates"],
     {
       revalidate: STOREFRONT_CATALOG_REVALIDATE_SECONDS,
       tags: [RAIL_PRODUCTS_CACHE_TAG, `${RAIL_PRODUCTS_CACHE_TAG}:${storeId}`],

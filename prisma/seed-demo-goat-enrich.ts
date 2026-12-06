@@ -430,16 +430,41 @@ const RAIL_BADGE_SEED: Array<{
   { label: null, tone: null },
 ];
 
+const RAIL_SEED_SLUGS = [
+  "hoodie-oversize-post-wod",
+  "buzo-french-terry",
+  "buzo-crop-mujer",
+  "buzo-full-zip-tech",
+  "buzo-half-zip-performance",
+  "remera-dry-fit-wod",
+  "top-deportivo-sin-mangas",
+  "legging-seamless-cintura-alta",
+] as const;
+
 async function seedRailMeta(prisma: PrismaClient, storeId: string) {
   const { existsSync } = await import("node:fs");
   const path = await import("node:path");
-  const featured = await prisma.product.findMany({
-    where: { storeId, featured: true, active: true },
-    take: 8,
+
+  // Feature hangable variety for the rail (hoodies + color), keep belt off rail via query exclude.
+  await prisma.product.updateMany({
+    where: { storeId, slug: { in: [...RAIL_SEED_SLUGS] } },
+    data: { featured: true },
   });
 
-  for (let index = 0; index < featured.length; index += 1) {
-    const product = featured[index];
+  const targets = await prisma.product.findMany({
+    where: {
+      storeId,
+      active: true,
+      OR: [
+        { slug: { in: [...RAIL_SEED_SLUGS] } },
+        { featured: true },
+      ],
+    },
+    take: 12,
+  });
+
+  for (let index = 0; index < targets.length; index += 1) {
+    const product = targets[index];
     const badge = RAIL_BADGE_SEED[index % RAIL_BADGE_SEED.length];
     const frontCutout = `/demo/rail/${product.slug}.webp`;
     const backCutout = `/demo/rail/${product.slug}-back.webp`;
@@ -475,7 +500,7 @@ async function seedRailMeta(prisma: PrismaClient, storeId: string) {
     });
   }
 
-  return featured.length;
+  return targets.length;
 }
 
 export async function enrichGoatDemo(

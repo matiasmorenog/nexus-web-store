@@ -73,11 +73,11 @@ export const APP1_PRODUCTS: App1SeedProduct[] = [
     audience: "unisex",
     description:
       "Buzo oversize de algodón premium para el cooldown. Corte relajado después del entrenamiento.",
-    featured: false,
+    featured: true,
     image:
       "https://images.unsplash.com/photo-1674465525580-af1112376f37?w=800&q=80",
     price: 45900,
-    colors: ["Negro", "Gris", "Blanco roto"],
+    colors: ["Verde", "Gris", "Negro"],
   },
   {
     name: 'Remera "Embrace the Suck"',
@@ -123,7 +123,7 @@ export const APP1_PRODUCTS: App1SeedProduct[] = [
     audience: "hombre",
     description:
       "Buzo técnico con cierre medio y capucha. Ideal para calentamiento y salida del box.",
-    featured: false,
+    featured: true,
     image:
       "https://images.unsplash.com/photo-1663949564887-02994e4aa008?w=800&q=80",
     price: 52900,
@@ -377,7 +377,7 @@ export const APP1_PRODUCTS: App1SeedProduct[] = [
     audience: "mujer",
     description:
       "Buzo crop con capucha y bolsillo canguro. Algodón fríz suave para antes y después del WOD.",
-    featured: false,
+    featured: true,
     image:
       "https://images.unsplash.com/photo-1584863431255-3997371dcc01?w=800&q=80",
     price: 48900,
@@ -389,7 +389,7 @@ export const APP1_PRODUCTS: App1SeedProduct[] = [
     audience: "unisex",
     description:
       "Buzo con cierre completo y tela técnica. Capa ideal para entrar al box o salir con frío.",
-    featured: false,
+    featured: true,
     image:
       "https://images.unsplash.com/photo-1556821840-3a63f95609a7?w=800&q=80",
     price: 54900,
@@ -401,7 +401,7 @@ export const APP1_PRODUCTS: App1SeedProduct[] = [
     audience: "mujer",
     description:
       "Buzo de french terry con puños y ruedo ribeteados. Cálido y cómodo para recovery days.",
-    featured: false,
+    featured: true,
     image:
       "https://images.unsplash.com/photo-1592485641225-bdbadeaa601e?w=800&q=80",
     price: 49900,

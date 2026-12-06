@@ -7,6 +7,10 @@ import {
   resolveRailImageUrl,
 } from "@/lib/rail-assets";
 import {
+  buildRailColorOptions,
+  type RailColorOption,
+} from "@/lib/rail-color-swatch";
+import {
   getProductCardImages,
   partitionVariantsForCard,
 } from "@/lib/variant-images";
@@ -15,6 +19,18 @@ export const RAIL_PRODUCTS_CACHE_TAG = "rail-products";
 
 /** Not garments — keep off the clothing rail. */
 const RAIL_EXCLUDED_SLUGS = new Set(["cinturon-de-levantamiento"]);
+
+/** Prefer hangable variety (hoodies + tops) over all-black athleisure. */
+const RAIL_PREFERRED_SLUGS = [
+  "hoodie-oversize-post-wod",
+  "buzo-french-terry",
+  "buzo-crop-mujer",
+  "buzo-full-zip-tech",
+  "buzo-half-zip-performance",
+  "remera-dry-fit-wod",
+  "top-deportivo-sin-mangas",
+  "remera-box-fit-hombre",
+] as const;
 
 export type RailBadgeTone = "dark" | "light";
 
@@ -32,6 +48,8 @@ export type RailProduct = {
   badgeLabel: string | null;
   badgeTone: RailBadgeTone;
   stockTotal: number;
+  /** Distinct variant colors for detail swatches (existing ProductVariant.color). */
+  colors: RailColorOption[];
 };
 
 function normalizeBadgeTone(value: string | null | undefined): RailBadgeTone {
@@ -100,6 +118,16 @@ function mapRailProduct(product: ProductRow): RailProduct {
     slug: product.slug,
     railBackImageUrl: product.railBackImageUrl,
   });
+  const colors = prioritizeHeroColor(
+    buildRailColorOptions(
+      product.variants.map((variant) => ({
+        color: variant.color,
+        imageUrl: variant.imageUrl,
+        stock: variant.stock,
+      })),
+    ),
+    HERO_COLOR_BY_SLUG[product.slug],
+  );
 
   return {
     id: product.id,
@@ -118,18 +146,68 @@ function mapRailProduct(product: ProductRow): RailProduct {
     ),
     badgeTone: normalizeBadgeTone(product.railBadgeTone),
     stockTotal,
+    colors,
   };
+}
+
+/** Color that matches the demo cutout look (first swatch = rail garment). */
+const HERO_COLOR_BY_SLUG: Record<string, string> = {
+  "hoodie-oversize-post-wod": "Verde",
+  "buzo-french-terry": "Crema",
+  "buzo-crop-mujer": "Rosa palo",
+  "buzo-full-zip-tech": "Azul",
+  "buzo-half-zip-performance": "Gris oscuro",
+};
+
+function prioritizeHeroColor(
+  colors: RailColorOption[],
+  hero?: string,
+): RailColorOption[] {
+  if (!hero || colors.length < 2) return colors;
+  const index = colors.findIndex((color) => color.label === hero);
+  if (index <= 0) return colors;
+  return [colors[index], ...colors.filter((_, i) => i !== index)];
+}
+
+function preferRailOrder(products: RailProduct[]): RailProduct[] {
+  const rank = new Map(
+    RAIL_PREFERRED_SLUGS.map((slug, index) => [slug, index]),
+  );
+  return [...products].sort((a, b) => {
+    const aRank = rank.get(a.slug as (typeof RAIL_PREFERRED_SLUGS)[number]);
+    const bRank = rank.get(b.slug as (typeof RAIL_PREFERRED_SLUGS)[number]);
+    if (aRank != null && bRank != null) return aRank - bRank;
+    if (aRank != null) return -1;
+    if (bRank != null) return 1;
+    return 0;
+  });
 }
 
 const getCachedRailProducts = (storeId: string, limit: number) =>
   unstable_cache(
     async (): Promise<RailProduct[]> => {
-      const products = await db.product.findMany({
+      const preferred = await db.product.findMany({
+        where: {
+          storeId,
+          active: true,
+          slug: { in: [...RAIL_PREFERRED_SLUGS] },
+        },
+        include: {
+          variants: {
+            orderBy: { price: "asc" },
+            select: { imageUrl: true, price: true, stock: true, color: true },
+          },
+        },
+      });
+
+      const featured = await db.product.findMany({
         where: {
           storeId,
           active: true,
           featured: true,
-          slug: { notIn: [...RAIL_EXCLUDED_SLUGS] },
+          slug: {
+            notIn: [...RAIL_EXCLUDED_SLUGS, ...RAIL_PREFERRED_SLUGS],
+          },
         },
         include: {
           variants: {
@@ -141,9 +219,11 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
         take: Math.max(limit, 8),
       });
 
-      const mapped = products
-        .map(mapRailProduct)
-        .filter((item) => !RAIL_EXCLUDED_SLUGS.has(item.slug));
+      const mapped = preferRailOrder(
+        [...preferred, ...featured]
+          .map(mapRailProduct)
+          .filter((item) => !RAIL_EXCLUDED_SLUGS.has(item.slug)),
+      );
       const withImages = mapped.filter((item) => Boolean(item.imageUrl));
       if (withImages.length >= 5) {
         return withImages.slice(0, limit);
@@ -154,7 +234,12 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
           storeId,
           active: true,
           featured: false,
-          slug: { notIn: [...RAIL_EXCLUDED_SLUGS] },
+          slug: {
+            notIn: [
+              ...RAIL_EXCLUDED_SLUGS,
+              ...withImages.map((item) => item.slug),
+            ],
+          },
           id: { notIn: withImages.map((item) => item.id) },
         },
         include: {
@@ -167,14 +252,14 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
         take: limit - withImages.length,
       });
 
-      return [...withImages, ...extra.map(mapRailProduct)]
-        .filter(
+      return preferRailOrder(
+        [...withImages, ...extra.map(mapRailProduct)].filter(
           (item) =>
             Boolean(item.imageUrl) && !RAIL_EXCLUDED_SLUGS.has(item.slug),
-        )
-        .slice(0, limit);
+        ),
+      ).slice(0, limit);
     },
-    ["rail-products", storeId, String(limit), "cutouts-v2-no-belt"],
+    ["rail-products", storeId, String(limit), "cutouts-v3-hoodies-colors"],
     {
       revalidate: STOREFRONT_CATALOG_REVALIDATE_SECONDS,
       tags: [RAIL_PRODUCTS_CACHE_TAG, `${RAIL_PRODUCTS_CACHE_TAG}:${storeId}`],

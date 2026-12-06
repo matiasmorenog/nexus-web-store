@@ -28,6 +28,11 @@ El rail **excluye** accesorios tipo cinturón (`cinturon-de-levantamiento`): sol
 
 ## Motion (storefront)
 
-- Laterales: `rotateY` idle (~62°) hacia el centro (look del reel).
-- Centro activo o hover: gira a frente (`rotateY(0)`).
+- Laterales: `rotateY` idle (~88°, perfil casi de canto) + pack hacia el centro (menos gap).
+- Centro activo o hover: volteo completo a frente (`rotateY(0)`).
+- Detail: prenda al frente, blur del resto del rail, swatches de color desde `ProductVariant.color` (sin schema nuevo).
 - El drag/snap sigue sin parallax de scroll; el tilt es estado idle/hover, no interpolación continua del scroll.
+
+## Variedad demo (Goat)
+
+Preferidos en rail: hoodies/buzos (`hoodie-oversize-post-wod`, `buzo-french-terry`, `buzo-crop-mujer`, `buzo-full-zip-tech`, `buzo-half-zip-performance`) + remera/top existentes. Cutouts en `public/demo/rail/{slug}.webp`.

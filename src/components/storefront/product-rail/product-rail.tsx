@@ -15,13 +15,14 @@ import useEmblaCarousel from "embla-carousel-react";
 import { WheelGesturesPlugin } from "embla-carousel-wheel-gestures";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { RailHanger } from "@/components/storefront/product-rail/rail-hanger";
+import type { RailColorOption } from "@/lib/rail-color-swatch";
 import type { RailProduct } from "@/lib/rail-products-query";
 import { cn } from "@/lib/utils";
 
 const SPRING = { type: "spring" as const, stiffness: 320, damping: 34, mass: 0.85 };
 const FADE = { duration: 0.35, ease: [0.22, 1, 0.36, 1] as const };
-/** Idle side tilt (reel look). Not scroll-parallax — only selected / hover flip to face. */
-const SIDE_TILT_DEG = 62;
+/** Idle side profile ~full edge-on (reel). Hover/center flips to front. */
+const SIDE_TILT_DEG = 88;
 
 function loopOffset(index: number, selected: number, length: number) {
   if (length <= 0) return 0;
@@ -34,7 +35,6 @@ function loopOffset(index: number, selected: number, length: number) {
 
 function sideTiltDeg(offset: number, faceFront: boolean) {
   if (faceFront || offset === 0) return 0;
-  // Left of center faces inward from the left; right from the right
   return offset < 0 ? SIDE_TILT_DEG : -SIDE_TILT_DEG;
 }
 
@@ -75,27 +75,30 @@ function GarmentVisual({
   side,
   priority,
   className,
+  imageOverride,
 }: {
   product: RailProduct;
   side: "front" | "back";
   priority?: boolean;
   className?: string;
+  imageOverride?: string | null;
 }) {
   const src =
-    side === "back" && product.backImageUrl
+    imageOverride ||
+    (side === "back" && product.backImageUrl
       ? product.backImageUrl
-      : product.imageUrl;
-  const showSvgHanger = !product.includesHanger;
+      : product.imageUrl);
+  const usingCutout = product.includesHanger && !imageOverride;
 
   return (
     <div className={cn("relative flex w-full flex-col items-center", className)}>
-      {showSvgHanger ? (
+      {!usingCutout ? (
         <RailHanger className="relative z-20 -mb-1 h-7 w-14 text-neutral-500 sm:h-8 sm:w-16" />
       ) : null}
       <div
         className={cn(
           "relative w-full max-w-[12rem] sm:max-w-[14rem] md:max-w-[15.5rem]",
-          showSvgHanger ? "aspect-[3/4]" : "aspect-[3/4.2]",
+          usingCutout ? "aspect-[3/4.2]" : "aspect-[3/4]",
         )}
       >
         {product.badgeLabel ? (
@@ -116,6 +119,47 @@ function GarmentVisual({
   );
 }
 
+function ColorSwatches({
+  colors,
+  selected,
+  onSelect,
+}: {
+  colors: RailColorOption[];
+  selected: string;
+  onSelect: (label: string) => void;
+}) {
+  if (colors.length < 2) return null;
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Color"
+      className="mt-5 flex flex-wrap items-center justify-center gap-2.5"
+    >
+      {colors.map((color) => {
+        const isActive = color.label === selected;
+        return (
+          <button
+            key={color.label}
+            type="button"
+            role="radio"
+            aria-checked={isActive}
+            aria-label={color.label}
+            title={color.label}
+            onClick={() => onSelect(color.label)}
+            className={cn(
+              "h-7 w-7 rounded-full border transition-[box-shadow,transform] duration-200",
+              isActive
+                ? "scale-110 ring-2 ring-neutral-900 ring-offset-2 ring-offset-[#f3f2ef]"
+                : "border-black/15 hover:scale-105",
+            )}
+            style={{ backgroundColor: color.hex }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 export function ProductRail({
   products,
   eyebrow = "NEW COLLECTION | PREMIUM STREETWEAR",
@@ -129,6 +173,7 @@ export function ProductRail({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [viewSide, setViewSide] = useState<"front" | "back">("front");
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const rootRef = useRef<HTMLElement>(null);
 
   const [emblaRef, emblaApi] = useEmblaCarousel(
@@ -153,18 +198,14 @@ export function ProductRail({
     const scrollProgress = emblaApi.scrollProgress();
     const snaps = emblaApi.scrollSnapList();
     const next = snaps.map((snap) => {
-      // Distance in loop-aware space
       let distance = Math.abs(snap - scrollProgress);
       if (engine.options.loop) {
         distance = Math.min(distance, 1 - distance);
       }
-      // Center = 1, near edges ~0.32
       const t = Math.min(1, distance * 3.2);
       const opacity = 1 - t * 0.68;
-      // Keep a tiny floor so clipped edges stay visible
       return Math.max(0.28, Math.min(1, opacity));
     });
-    // Force selected snap fully opaque for crisp focus
     const selected = emblaApi.selectedScrollSnap();
     if (next[selected] != null) next[selected] = 1;
     setSlideOpacity(next);
@@ -198,15 +239,31 @@ export function ProductRail({
 
   const active = products[selectedIndex] ?? products[0];
   const canToggleBack = Boolean(active?.backImageUrl);
+  const activeColors = active?.colors ?? [];
+  const colorLabel =
+    selectedColor && activeColors.some((c) => c.label === selectedColor)
+      ? selectedColor
+      : (activeColors[0]?.label ?? null);
+  const colorOption = activeColors.find((c) => c.label === colorLabel) ?? null;
+  // Keep cutout when color matches primary rail look; otherwise show variant plate
+  const detailImageOverride =
+    colorOption &&
+    activeColors[0] &&
+    colorOption.label !== activeColors[0].label
+      ? colorOption.imageUrl
+      : null;
 
   const openDetail = useCallback(() => {
     setViewSide("front");
+    const first = products[selectedIndex]?.colors[0]?.label ?? null;
+    setSelectedColor(first);
     setDetailOpen(true);
-  }, []);
+  }, [products, selectedIndex]);
 
   const closeDetail = useCallback(() => {
     setDetailOpen(false);
     setViewSide("front");
+    setSelectedColor(null);
   }, []);
 
   const handleSlideActivate = useCallback(
@@ -260,12 +317,7 @@ export function ProductRail({
       const focusedInside = rootRef.current.contains(document.activeElement);
       if (!focusedInside && document.activeElement !== document.body) return;
 
-      if (detailOpen) {
-        if (event.key === "Enter" && active) {
-          // Shop handled by link focus
-        }
-        return;
-      }
+      if (detailOpen) return;
 
       if (!emblaApi) return;
       if (event.key === "ArrowRight") {
@@ -282,14 +334,16 @@ export function ProductRail({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, closeDetail, detailOpen, emblaApi, openDetail]);
+  }, [closeDetail, detailOpen, emblaApi, openDetail]);
 
   if (products.length === 0) return null;
 
   const detailCopy =
     viewSide === "back"
       ? active.backDetail || active.subtitle
-      : active.subtitle;
+      : colorLabel
+        ? `${active.subtitle}${active.subtitle ? " · " : ""}${colorLabel}`
+        : active.subtitle;
 
   return (
     <section
@@ -301,29 +355,33 @@ export function ProductRail({
       <div className="mx-auto flex min-h-[min(88vh,720px)] max-w-[100vw] flex-col px-4 pb-10 pt-10 sm:px-6 sm:pb-12 sm:pt-12">
         <p
           id={labelId}
-          className="text-center text-[11px] font-medium tracking-[0.22em] text-neutral-500 uppercase sm:text-xs"
+          className={cn(
+            "text-center text-[11px] font-medium tracking-[0.22em] text-neutral-500 uppercase transition-[filter,opacity] duration-300 sm:text-xs",
+            detailOpen ? "opacity-40 blur-[6px]" : "opacity-100",
+          )}
         >
           {eyebrow}
         </p>
 
         <div className="relative mt-8 flex flex-1 flex-col sm:mt-10">
-          {/* Fixed rail line — garments hook onto this */}
           <div
             aria-hidden
             className={cn(
-              "pointer-events-none absolute top-[1.65rem] right-0 left-0 z-30 h-px bg-neutral-400/80 transition-opacity duration-300 sm:top-[1.85rem]",
-              detailOpen ? "opacity-0" : "opacity-100",
+              "pointer-events-none absolute top-[1.65rem] right-0 left-0 z-30 h-px bg-neutral-400/80 transition-[opacity,filter] duration-300 sm:top-[1.85rem]",
+              detailOpen ? "opacity-30 blur-[2px]" : "opacity-100",
             )}
           />
 
           <div
             className={cn(
-              "transition-opacity duration-300",
-              detailOpen ? "pointer-events-none opacity-0" : "opacity-100",
+              "transition-[filter,opacity,transform] duration-400",
+              detailOpen
+                ? "pointer-events-none scale-[0.985] opacity-55 blur-md duration-300"
+                : "opacity-100 duration-300",
             )}
           >
             <div
-              className="overflow-hidden [perspective:1100px]"
+              className="overflow-hidden [perspective:1200px]"
               ref={emblaRef}
             >
               <div className="flex touch-pan-y [transform-style:preserve-3d]">
@@ -340,10 +398,17 @@ export function ProductRail({
                   const rotateY = sideTiltDeg(offset, faceFront);
                   const origin =
                     offset < 0 ? "100% 40%" : offset > 0 ? "0% 40%" : "50% 40%";
+                  // Pull sideways garments toward center so edge-on profiles sit denser
+                  const packX =
+                    faceFront || offset === 0
+                      ? 0
+                      : offset < 0
+                        ? 18
+                        : -18;
                   return (
                     <div
                       key={product.id}
-                      className="relative min-w-0 shrink-0 grow-0 basis-[72%] px-3 sm:basis-[44%] md:basis-[34%] lg:basis-[28%]"
+                      className="relative min-w-0 shrink-0 grow-0 basis-[52%] px-0 sm:basis-[34%] md:basis-[23%] lg:basis-[16.5%]"
                       style={{ transformStyle: "preserve-3d" }}
                     >
                       <button
@@ -363,13 +428,12 @@ export function ProductRail({
                           )
                         }
                         onClick={(event) => {
-                          // Keyboard activation (Enter/Space) — pointer path uses pointerup
                           if (event.detail === 0) handleSlideActivate(index);
                         }}
                         className="group w-full cursor-grab border-0 bg-transparent p-0 text-left outline-none focus:outline-none focus-visible:outline-none active:cursor-grabbing"
                         style={{
                           opacity: faceFront ? Math.max(opacity, 0.92) : opacity,
-                          transform: `rotateY(${rotateY}deg)`,
+                          transform: `translateX(${packX}%) rotateY(${rotateY}deg)`,
                           transformOrigin: origin,
                           transition: reduceMotion
                             ? undefined
@@ -402,11 +466,10 @@ export function ProductRail({
             </div>
           </div>
 
-          {/* Bottom meta — fixed in section, crossfades with centered item */}
           <div
             className={cn(
-              "mt-auto flex flex-col items-center pt-8 transition-opacity duration-300",
-              detailOpen ? "pointer-events-none opacity-0" : "opacity-100",
+              "mt-auto flex flex-col items-center pt-8 transition-[filter,opacity] duration-300",
+              detailOpen ? "pointer-events-none opacity-30 blur-[6px]" : "opacity-100",
             )}
           >
             <div className="relative h-8 w-full max-w-md text-center">
@@ -431,44 +494,55 @@ export function ProductRail({
             </Link>
           </div>
 
-          {/* Detail overlay */}
           <AnimatePresence>
             {detailOpen ? (
               <motion.div
                 key="rail-detail"
-                className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#f3f2ef]/95 px-4"
+                className="absolute inset-0 z-50 flex flex-col items-center justify-center px-4"
                 initial={reduceMotion ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={reduceMotion ? undefined : { opacity: 0 }}
                 transition={FADE}
               >
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 bg-[#f3f2ef]/45 backdrop-blur-[2px]"
+                />
+
                 <button
                   type="button"
                   onClick={closeDetail}
-                  className="absolute top-0 left-0 text-sm font-medium text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline"
+                  className="absolute top-0 left-0 z-10 text-sm font-medium text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline"
                 >
                   ← Volver
                 </button>
 
-                <p className="mb-4 text-xs tracking-[0.18em] text-neutral-500 tabular-nums">
+                <p className="relative z-10 mb-4 text-xs tracking-[0.18em] text-neutral-500 tabular-nums">
                   {formatCounter(selectedIndex, products.length)}
                 </p>
 
                 <motion.div
                   layoutId={`rail-garment-${active.id}`}
                   transition={reduceMotion ? { duration: 0 } : SPRING}
-                  className="w-full max-w-[16rem] sm:max-w-[18rem]"
+                  className="relative z-10 w-full max-w-[16rem] sm:max-w-[18rem]"
                 >
-                  <GarmentVisual product={active} side={viewSide} priority />
+                  <GarmentVisual
+                    product={active}
+                    side={viewSide}
+                    priority
+                    imageOverride={
+                      viewSide === "front" ? detailImageOverride : null
+                    }
+                  />
                 </motion.div>
 
-                <div className="mt-6 max-w-md text-center">
+                <div className="relative z-10 mt-6 max-w-md text-center">
                   <h3 className="text-xl font-semibold tracking-tight text-neutral-900 sm:text-2xl">
                     {active.name}
                   </h3>
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.p
-                      key={`${active.id}-${viewSide}`}
+                      key={`${active.id}-${viewSide}-${colorLabel ?? ""}`}
                       initial={reduceMotion ? false : { opacity: 0, y: 4 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={reduceMotion ? undefined : { opacity: 0 }}
@@ -478,6 +552,12 @@ export function ProductRail({
                       {detailCopy}
                     </motion.p>
                   </AnimatePresence>
+
+                  <ColorSwatches
+                    colors={activeColors}
+                    selected={colorLabel ?? ""}
+                    onSelect={setSelectedColor}
+                  />
 
                   {canToggleBack ? (
                     <div
@@ -506,7 +586,11 @@ export function ProductRail({
                   ) : null}
 
                   <Link
-                    href={`/producto/${active.slug}`}
+                    href={
+                      colorLabel
+                        ? `/producto/${active.slug}?color=${encodeURIComponent(colorLabel)}`
+                        : `/producto/${active.slug}`
+                    }
                     className="mt-6 inline-flex items-center justify-center rounded-full border border-neutral-300/90 bg-[#e8e6e1] px-6 py-2.5 text-sm font-medium text-neutral-900 transition-colors hover:bg-[#dedad3]"
                   >
                     {ctaLabel}

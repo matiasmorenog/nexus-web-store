@@ -16,8 +16,12 @@ import {
   HANGAR_OPEN_Z,
   HANGAR_RAIL_Y,
   HANGAR_SIDE_YAW,
+  HANGAR_THICKNESS,
   type HangarFace,
 } from "@/components/storefront/product-rail/hangar-constants";
+
+/** Z offsets for stacked cutout planes (front → back). Matches garment silhouette. */
+const DEPTH_LAYERS = [-0.5, -0.28, 0, 0.28, 0.5] as const;
 
 export type HangarSceneProps = {
   products: RailProduct[];
@@ -92,10 +96,11 @@ function GarmentMesh({
   onOpenIndex: (index: number) => void;
 }) {
   const pivot = useRef<THREE.Group>(null);
-  const board = useRef<THREE.Mesh>(null);
-  const matRef = useRef<THREE.MeshBasicMaterial>(null);
+  const board = useRef<THREE.Group>(null);
+  const matsRef = useRef<THREE.MeshBasicMaterial[]>([]);
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
   const swing = useRef({ angle: 0, vel: 0 });
+  const opacityRef = useRef(1);
 
   const isSelected = index === selectedIndex && copyOffset === 0;
   const faceFront =
@@ -118,8 +123,7 @@ function GarmentMesh({
     prepareTexture(backTex);
   }, [frontTex, backTex]);
 
-  const activeMap =
-    open && isSelected && face === "back" ? backTex : frontTex;
+  const showBackFace = open && isSelected && face === "back";
 
   const tint = useMemo(() => {
     if (!tintHex || !isSelected || !open || face === "back") return null;
@@ -127,8 +131,9 @@ function GarmentMesh({
   }, [tintHex, isSelected, open, face]);
 
   useFrame((_, dt) => {
-    if (!pivot.current || !board.current || !matRef.current) return;
+    if (!pivot.current || !board.current) return;
     const safeDt = Math.min(dt, 0.05);
+    const mats = matsRef.current;
 
     let targetYaw = 0;
     if (!faceFront) {
@@ -168,25 +173,75 @@ function GarmentMesh({
     if (reduceMotion) {
       board.current.rotation.y = targetYaw;
       board.current.position.z = targetZ;
-      matRef.current.opacity = targetOpacity;
+      opacityRef.current = targetOpacity;
     } else {
       damp(board.current.rotation, "y", targetYaw, 0.28, safeDt);
       damp(board.current.position, "z", targetZ, 0.32, safeDt);
-      damp(matRef.current, "opacity", targetOpacity, 0.35, safeDt);
+      opacityRef.current = THREE.MathUtils.damp(
+        opacityRef.current,
+        targetOpacity,
+        0.35,
+        safeDt,
+      );
     }
 
-    if (matRef.current.map !== activeMap) {
-      matRef.current.map = activeMap;
-      matRef.current.needsUpdate = true;
-    }
-    if (tint) {
-      matRef.current.color.copy(tint);
-    } else {
-      matRef.current.color.set("#ffffff");
+    const half = (DEPTH_LAYERS.length - 1) / 2;
+    for (let i = 0; i < mats.length; i++) {
+      const mat = mats[i];
+      if (!mat) continue;
+      // Outer layers: front/back maps; mid stack densifies the silhouette edge
+      const fromBack = i < half;
+      const map = showBackFace
+        ? backTex
+        : fromBack
+          ? backTex
+          : frontTex;
+      if (mat.map !== map) {
+        mat.map = map;
+        mat.needsUpdate = true;
+      }
+      // Mid layers slightly darker so side view reads as fabric depth
+      const midShade = 1 - Math.abs(i - half) * 0.06;
+      if (tint && !fromBack) {
+        mat.color.copy(tint).multiplyScalar(midShade);
+      } else {
+        mat.color.setRGB(midShade, midShade, midShade);
+      }
+      // Soft falloff on inner fill layers
+      const layerAlpha = i === 0 || i === mats.length - 1 ? 1 : 0.72;
+      mat.opacity = opacityRef.current * layerAlpha;
     }
   });
 
   const x = slotX(index + copyOffset * count);
+  const hitHandlers = {
+    onPointerDown: (event: ThreeEvent<PointerEvent>) => {
+      event.stopPropagation();
+      pointerStart.current = { x: event.clientX, y: event.clientY };
+    },
+    onPointerUp: (event: ThreeEvent<PointerEvent>) => {
+      event.stopPropagation();
+      const start = pointerStart.current;
+      pointerStart.current = null;
+      if (!start) return;
+      const moved = Math.hypot(
+        event.clientX - start.x,
+        event.clientY - start.y,
+      );
+      if (moved > 10) return;
+      if (isSelected) onOpenIndex(index);
+      else onSelectIndex(index);
+    },
+    onPointerOver: (event: ThreeEvent<PointerEvent>) => {
+      event.stopPropagation();
+      onHoverIndex(index);
+      document.body.style.cursor = "pointer";
+    },
+    onPointerOut: () => {
+      onHoverIndex(null);
+      document.body.style.cursor = "auto";
+    },
+  };
 
   return (
     <group position={[x, HANGAR_RAIL_Y, 0]}>
@@ -195,46 +250,35 @@ function GarmentMesh({
         <meshStandardMaterial color="#6e6e6a" metalness={0.8} roughness={0.35} />
       </mesh>
       <group ref={pivot}>
-        <mesh
+        {/* Stacked cutout planes → silhouette thickness when yawed to the side */}
+        <group
           ref={board}
           position={[0, -HANGAR_GARMENT_H / 2 - 0.08, 0]}
-          onPointerDown={(event: ThreeEvent<PointerEvent>) => {
-            event.stopPropagation();
-            pointerStart.current = { x: event.clientX, y: event.clientY };
-          }}
-          onPointerUp={(event: ThreeEvent<PointerEvent>) => {
-            event.stopPropagation();
-            const start = pointerStart.current;
-            pointerStart.current = null;
-            if (!start) return;
-            const moved = Math.hypot(
-              event.clientX - start.x,
-              event.clientY - start.y,
-            );
-            if (moved > 10) return;
-            if (isSelected) onOpenIndex(index);
-            else onSelectIndex(index);
-          }}
-          onPointerOver={(event) => {
-            event.stopPropagation();
-            onHoverIndex(index);
-            document.body.style.cursor = "pointer";
-          }}
-          onPointerOut={() => {
-            onHoverIndex(null);
-            document.body.style.cursor = "auto";
-          }}
+          {...hitHandlers}
         >
-          <planeGeometry args={[HANGAR_GARMENT_W, HANGAR_GARMENT_H]} />
-          <meshBasicMaterial
-            ref={matRef}
-            map={activeMap}
-            transparent
-            depthWrite={false}
-            side={THREE.DoubleSide}
-            toneMapped={false}
-          />
-        </mesh>
+          {DEPTH_LAYERS.map((factor, layerIndex) => {
+            const fromBack = layerIndex < (DEPTH_LAYERS.length - 1) / 2;
+            return (
+              <mesh
+                key={factor}
+                position={[0, 0, factor * HANGAR_THICKNESS]}
+                rotation={fromBack ? [0, Math.PI, 0] : [0, 0, 0]}
+              >
+                <planeGeometry args={[HANGAR_GARMENT_W, HANGAR_GARMENT_H]} />
+                <meshBasicMaterial
+                  ref={(mat) => {
+                    if (mat) matsRef.current[layerIndex] = mat;
+                  }}
+                  map={fromBack ? backTex : frontTex}
+                  transparent
+                  depthWrite={false}
+                  side={THREE.FrontSide}
+                  toneMapped={false}
+                />
+              </mesh>
+            );
+          })}
+        </group>
       </group>
     </group>
   );

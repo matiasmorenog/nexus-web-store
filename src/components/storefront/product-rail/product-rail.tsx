@@ -63,7 +63,7 @@ function ColorSwatches({
     <div
       role="radiogroup"
       aria-label="Color"
-      className="mt-4 flex flex-wrap items-center justify-center gap-2.5"
+      className="mt-4 flex flex-wrap items-center justify-center gap-2.5 md:justify-start"
     >
       {colors.map((color) => {
         const isActive = color.label === selected;
@@ -104,7 +104,7 @@ function SizeOptions({
     <div
       role="radiogroup"
       aria-label="Talle"
-      className="mt-4 flex flex-wrap items-center justify-center gap-2"
+      className="mt-4 flex flex-wrap items-center justify-center gap-2 md:justify-start"
     >
       {sizes.map((size) => {
         const isActive = size === selected;
@@ -326,52 +326,77 @@ export function ProductRail({
           {eyebrow}
         </p>
 
-        <div className="relative mt-4 flex min-h-[min(70vh,620px)] flex-1 flex-col">
-          <div className="absolute inset-0">
-            <HangarRailCanvas
-              products={products}
-              selectedIndex={selectedIndex}
-              hoveredIndex={hoveredIndex}
-              open={detailOpen}
-              face={viewFace}
-              tintHex={detailTint}
-              reduceMotion={Boolean(reduceMotion)}
-              onSelectIndex={setSelectedIndex}
-              onHoverIndex={setHoveredIndex}
-              onOpenIndex={openDetail}
-            />
-          </div>
-
-          {!detailOpen ? (
-            <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex flex-col items-center px-4">
-              <p className="text-base font-medium tracking-tight text-neutral-900 sm:text-lg">
-                {active.name}
-              </p>
-              {active.price > 0 ? (
-                <p className="mt-0.5 text-sm text-neutral-600">
-                  {formatPrice(active.price)}
-                </p>
-              ) : null}
-              <Link
-                href={ctaHref}
-                className="pointer-events-auto mt-4 inline-flex items-center justify-center rounded-full border border-neutral-300/90 bg-[#e8e6e1]/95 px-6 py-2.5 text-sm font-medium text-neutral-900 transition-colors hover:bg-[#dedad3]"
-              >
-                {ctaLabel}
-              </Link>
+        {/*
+          Detail never overlays the cutout: canvas keeps the garment centered;
+          panel docks beside (md+) or below (mobile).
+        */}
+        <div
+          className={cn(
+            "mt-4 flex min-h-[min(70vh,620px)] flex-1",
+            detailOpen
+              ? "flex-col gap-4 md:flex-row md:items-stretch md:gap-0"
+              : "flex-col",
+          )}
+        >
+          <div
+            className={cn(
+              "relative min-h-[min(58vh,520px)] flex-1",
+              detailOpen && "md:min-h-[min(70vh,620px)]",
+            )}
+          >
+            <div className="absolute inset-0">
+              <HangarRailCanvas
+                products={products}
+                selectedIndex={selectedIndex}
+                hoveredIndex={hoveredIndex}
+                open={detailOpen}
+                face={viewFace}
+                tintHex={detailTint}
+                reduceMotion={Boolean(reduceMotion)}
+                onSelectIndex={setSelectedIndex}
+                onHoverIndex={setHoveredIndex}
+                onOpenIndex={openDetail}
+              />
             </div>
-          ) : null}
+
+            {!detailOpen ? (
+              <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex flex-col items-center px-4">
+                <p className="text-base font-medium tracking-tight text-neutral-900 sm:text-lg">
+                  {active.name}
+                </p>
+                {active.price > 0 ? (
+                  <p className="mt-0.5 text-sm text-neutral-600">
+                    {formatPrice(active.price)}
+                  </p>
+                ) : null}
+                <Link
+                  href={ctaHref}
+                  className="pointer-events-auto mt-4 inline-flex items-center justify-center rounded-full border border-neutral-300/90 bg-[#e8e6e1]/95 px-6 py-2.5 text-sm font-medium text-neutral-900 transition-colors hover:bg-[#dedad3]"
+                >
+                  {ctaLabel}
+                </Link>
+              </div>
+            ) : null}
+          </div>
 
           <AnimatePresence>
             {detailOpen ? (
-              <motion.div
+              <motion.aside
                 key="hangar-panel"
-                className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-5 pt-16"
-                initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={reduceMotion ? undefined : { opacity: 0, y: 12 }}
+                aria-label="Detalle del producto"
+                className="relative z-10 w-full shrink-0 px-4 pb-2 md:flex md:w-[min(22rem,38%)] md:items-center md:px-5 md:pb-0 md:pr-6"
+                initial={
+                  reduceMotion
+                    ? false
+                    : { opacity: 0, y: 12, x: 0 }
+                }
+                animate={{ opacity: 1, y: 0, x: 0 }}
+                exit={
+                  reduceMotion ? undefined : { opacity: 0, y: 8 }
+                }
                 transition={FADE}
               >
-                <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-neutral-200/80 bg-[#f7f5f1]/95 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.12)] backdrop-blur-md">
+                <div className="w-full rounded-2xl border border-neutral-200/80 bg-[#f7f5f1]/95 p-5 shadow-[0_12px_36px_rgba(0,0,0,0.08)] backdrop-blur-md md:max-h-[min(70vh,620px)] md:overflow-y-auto">
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <button
                       type="button"
@@ -403,18 +428,18 @@ export function ProductRail({
                     </div>
                   </div>
 
-                  <p className="text-center text-[11px] font-medium tracking-[0.2em] text-neutral-500 uppercase">
+                  <p className="text-center text-[11px] font-medium tracking-[0.2em] text-neutral-500 uppercase md:text-left">
                     {active.kind}
                   </p>
-                  <h3 className="mt-1 text-center text-xl font-semibold tracking-tight text-neutral-900">
+                  <h3 className="mt-1 text-center text-xl font-semibold tracking-tight text-neutral-900 md:text-left">
                     {active.name}
                   </h3>
                   {active.price > 0 ? (
-                    <p className="mt-1 text-center text-sm font-medium text-neutral-800">
+                    <p className="mt-1 text-center text-sm font-medium text-neutral-800 md:text-left">
                       {formatPrice(active.price)}
                     </p>
                   ) : null}
-                  <p className="mt-2 text-center text-sm leading-relaxed text-neutral-600">
+                  <p className="mt-2 text-center text-sm leading-relaxed text-neutral-600 md:text-left">
                     {detailLine}
                   </p>
 
@@ -432,7 +457,7 @@ export function ProductRail({
                   <div
                     role="tablist"
                     aria-label="Vista del producto"
-                    className="mt-5 flex items-center justify-center gap-5 text-sm tracking-wide text-neutral-500"
+                    className="mt-5 flex items-center justify-center gap-5 text-sm tracking-wide text-neutral-500 md:justify-start"
                   >
                     {faceTabs.map((face) => (
                       <button
@@ -457,7 +482,7 @@ export function ProductRail({
                     ))}
                   </div>
 
-                  <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
+                  <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center md:flex-col md:justify-start lg:flex-row">
                     <button
                       type="button"
                       onClick={handleAddToCart}
@@ -478,7 +503,7 @@ export function ProductRail({
                     </Link>
                   </div>
                 </div>
-              </motion.div>
+              </motion.aside>
             ) : null}
           </AnimatePresence>
         </div>

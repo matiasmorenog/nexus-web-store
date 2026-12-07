@@ -10,12 +10,25 @@ import {
   buildRailColorOptions,
   type RailColorOption,
 } from "@/lib/rail-color-swatch";
+import { SIZELESS_SIZE_VALUE, distinctSizes } from "@/lib/product-size";
 import {
   getProductCardImages,
   partitionVariantsForCard,
 } from "@/lib/variant-images";
 
 export const RAIL_PRODUCTS_CACHE_TAG = "rail-products";
+
+const SIZE_RANK: Record<string, number> = {
+  XXS: 0,
+  XS: 1,
+  S: 2,
+  M: 3,
+  L: 4,
+  XL: 5,
+  XXL: 6,
+  "2XL": 6,
+  "3XL": 7,
+};
 
 /** Not garments — keep off the clothing rail. */
 const RAIL_EXCLUDED_SLUGS = new Set(["cinturon-de-levantamiento"]);
@@ -39,15 +52,23 @@ export type RailProduct = {
   slug: string;
   name: string;
   category: string;
+  /** Human category label for Hangar-style detail “kind”. */
+  kind: string;
   subtitle: string;
   backDetail: string | null;
   imageUrl: string;
+  /** Side face — reuse front cutout when no dedicated side asset. */
+  sideImageUrl: string;
   backImageUrl: string | null;
   /** True when image is a transparent hanger cutout (no SVG hanger overlay). */
   includesHanger: boolean;
   badgeLabel: string | null;
   badgeTone: RailBadgeTone;
   stockTotal: number;
+  /** Lowest in-stock (or any) variant price. */
+  price: number;
+  /** Distinct wearable sizes (excludes sizeless sentinel). */
+  sizes: string[];
   /** Distinct variant colors for detail swatches (existing ProductVariant.color). */
   colors: RailColorOption[];
 };
@@ -99,8 +120,26 @@ type ProductRow = {
     price: unknown;
     stock: number;
     color: string;
+    size: string;
   }[];
 };
+
+function formatKind(category: string) {
+  const cleaned = category.replace(/[-_]/g, " ").trim();
+  if (!cleaned) return "Prenda";
+  return cleaned.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function sortSizes(sizes: string[]) {
+  return [...sizes].sort((a, b) => {
+    const aRank = SIZE_RANK[a.toUpperCase()];
+    const bRank = SIZE_RANK[b.toUpperCase()];
+    if (aRank != null && bRank != null) return aRank - bRank;
+    if (aRank != null) return -1;
+    if (bRank != null) return 1;
+    return a.localeCompare(b, "es");
+  });
+}
 
 function mapRailProduct(product: ProductRow): RailProduct {
   const { displayVariants } = partitionVariantsForCard(product.variants);
@@ -108,6 +147,17 @@ function mapRailProduct(product: ProductRow): RailProduct {
   const stockTotal = product.variants.reduce(
     (sum, variant) => sum + variant.stock,
     0,
+  );
+  const priced = product.variants
+    .map((variant) => Number(variant.price))
+    .filter((price) => Number.isFinite(price) && price > 0);
+  const price = priced.length > 0 ? Math.min(...priced) : 0;
+  const sizes = sortSizes(
+    distinctSizes(
+      product.variants
+        .map((variant) => variant.size)
+        .filter((size) => size && size !== SIZELESS_SIZE_VALUE),
+    ),
   );
   const imageUrl = resolveRailImageUrl({
     slug: product.slug,
@@ -133,9 +183,11 @@ function mapRailProduct(product: ProductRow): RailProduct {
     slug: product.slug,
     name: product.name,
     category: product.category,
+    kind: formatKind(product.category),
     subtitle: product.railSubtitle?.trim() || firstSentence(product.description),
     backDetail: product.railBackDetail?.trim() || null,
     imageUrl,
+    sideImageUrl: imageUrl,
     backImageUrl,
     includesHanger: railImageIncludesHanger(imageUrl),
     badgeLabel: deriveBadgeLabel(
@@ -145,6 +197,8 @@ function mapRailProduct(product: ProductRow): RailProduct {
     ),
     badgeTone: normalizeBadgeTone(product.railBadgeTone),
     stockTotal,
+    price,
+    sizes,
     colors,
   };
 }
@@ -194,7 +248,13 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
         include: {
           variants: {
             orderBy: { price: "asc" },
-            select: { imageUrl: true, price: true, stock: true, color: true },
+            select: {
+              imageUrl: true,
+              price: true,
+              stock: true,
+              color: true,
+              size: true,
+            },
           },
         },
       });
@@ -211,7 +271,13 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
         include: {
           variants: {
             orderBy: { price: "asc" },
-            select: { imageUrl: true, price: true, stock: true, color: true },
+            select: {
+              imageUrl: true,
+              price: true,
+              stock: true,
+              color: true,
+              size: true,
+            },
           },
         },
         orderBy: { updatedAt: "desc" },
@@ -248,7 +314,13 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
         include: {
           variants: {
             orderBy: { price: "asc" },
-            select: { imageUrl: true, price: true, stock: true, color: true },
+            select: {
+              imageUrl: true,
+              price: true,
+              stock: true,
+              color: true,
+              size: true,
+            },
           },
         },
         orderBy: { createdAt: "desc" },
@@ -262,7 +334,7 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
         ),
       ).slice(0, limit);
     },
-    ["rail-products", storeId, String(limit), "cutouts-v4-no-catalog-plates"],
+    ["rail-products", storeId, String(limit), "hangar-feel-v1"],
     {
       revalidate: STOREFRONT_CATALOG_REVALIDATE_SECONDS,
       tags: [RAIL_PRODUCTS_CACHE_TAG, `${RAIL_PRODUCTS_CACHE_TAG}:${storeId}`],

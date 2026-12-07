@@ -20,12 +20,24 @@ import {
   type RailColorOption,
 } from "@/lib/rail-color-swatch";
 import type { RailProduct } from "@/lib/rail-products-query";
-import { cn } from "@/lib/utils";
+import { cn, formatPrice } from "@/lib/utils";
 
-const SPRING = { type: "spring" as const, stiffness: 320, damping: 34, mass: 0.85 };
-const FADE = { duration: 0.35, ease: [0.22, 1, 0.36, 1] as const };
-/** Idle side profile ~full edge-on (reel). Hover/center flips to front. */
-const SIDE_TILT_DEG = 88;
+const SPRING = { type: "spring" as const, stiffness: 300, damping: 28, mass: 0.9 };
+const FLIP_SPRING = {
+  type: "spring" as const,
+  stiffness: 260,
+  damping: 26,
+  mass: 0.95,
+};
+const FADE = { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const };
+/** Hangar-like edge-on idle. Hover/center springs to face. */
+const SIDE_TILT_DEG = 86;
+/** Soft pack toward center (density) without crushing into the hero. */
+const PACK_X_PCT = 7;
+/** Neighbor pendulum after travel/select. */
+const SWING_Z_DEG = 3.2;
+
+type FaceView = "front" | "side" | "back";
 
 function loopOffset(index: number, selected: number, length: number) {
   if (length <= 0) return 0;
@@ -39,6 +51,12 @@ function loopOffset(index: number, selected: number, length: number) {
 function sideTiltDeg(offset: number, faceFront: boolean) {
   if (faceFront || offset === 0) return 0;
   return offset < 0 ? SIDE_TILT_DEG : -SIDE_TILT_DEG;
+}
+
+function neighborSwing(offset: number, faceFront: boolean) {
+  if (faceFront || offset === 0) return 0;
+  // Slight pendulum: left hangers tip clockwise, right counter-clockwise
+  return offset < 0 ? SWING_Z_DEG : -SWING_Z_DEG;
 }
 
 type ProductRailProps = {
@@ -73,28 +91,41 @@ function RailBadge({
   );
 }
 
+function PriceTag({ price }: { price: number }) {
+  if (!(price > 0)) return null;
+  return (
+    <span className="pointer-events-none absolute top-[12%] left-[6%] z-10 rotate-[-8deg] rounded-[2px] bg-[#f7f4ee] px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-neutral-800 shadow-[0_1px_2px_rgba(0,0,0,0.12)] ring-1 ring-neutral-900/10">
+      {formatPrice(price)}
+    </span>
+  );
+}
+
 function GarmentVisual({
   product,
-  side,
+  face,
   priority,
   className,
   tintHex,
   showBadge = true,
+  showPriceTag = false,
 }: {
   product: RailProduct;
-  side: "front" | "back";
+  face: FaceView;
   priority?: boolean;
   className?: string;
-  /** Recolor cutout via masked blend — never swap to catalog thumbs. */
   tintHex?: string | null;
   showBadge?: boolean;
+  showPriceTag?: boolean;
 }) {
   const src =
-    side === "back" && product.backImageUrl
+    face === "back" && product.backImageUrl
       ? product.backImageUrl
-      : product.imageUrl;
+      : face === "side"
+        ? product.sideImageUrl
+        : product.imageUrl;
   const usingCutout = product.includesHanger;
-  const tint = tintHex?.trim() || null;
+  const tint = face === "back" ? null : tintHex?.trim() || null;
+  const sideMorph = face === "side";
 
   return (
     <div className={cn("relative flex w-full flex-col items-center", className)}>
@@ -106,39 +137,50 @@ function GarmentVisual({
           "relative w-full max-w-[12rem] sm:max-w-[14rem] md:max-w-[15.5rem]",
           usingCutout ? "aspect-[3/4.2]" : "aspect-[3/4]",
         )}
+        style={{ perspective: sideMorph ? 900 : undefined }}
       >
         {showBadge && product.badgeLabel ? (
           <RailBadge label={product.badgeLabel} tone={product.badgeTone} />
         ) : null}
-        <Image
-          src={src}
-          alt={product.name}
-          fill
-          sizes="(max-width: 640px) 42vw, (max-width: 1024px) 22vw, 248px"
-          priority={priority}
-          loading={priority ? "eager" : "lazy"}
-          className="bg-transparent object-contain object-top drop-shadow-[0_22px_30px_rgba(0,0,0,0.18)]"
-          unoptimized={src.startsWith("/demo/")}
-        />
-        {tint ? (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0"
-            style={{
-              backgroundColor: tint,
-              mixBlendMode: "color",
-              opacity: 0.92,
-              WebkitMaskImage: `url(${src})`,
-              WebkitMaskSize: "contain",
-              WebkitMaskRepeat: "no-repeat",
-              WebkitMaskPosition: "top center",
-              maskImage: `url(${src})`,
-              maskSize: "contain",
-              maskRepeat: "no-repeat",
-              maskPosition: "top center",
-            }}
+        {showPriceTag ? <PriceTag price={product.price} /> : null}
+        <div
+          className="absolute inset-0"
+          style={{
+            transform: sideMorph ? "rotateY(78deg)" : undefined,
+            transformOrigin: "50% 40%",
+            transformStyle: "preserve-3d",
+          }}
+        >
+          <Image
+            src={src}
+            alt={product.name}
+            fill
+            sizes="(max-width: 640px) 42vw, (max-width: 1024px) 22vw, 248px"
+            priority={priority}
+            loading={priority ? "eager" : "lazy"}
+            className="bg-transparent object-contain object-top drop-shadow-[0_22px_30px_rgba(0,0,0,0.18)]"
+            unoptimized={src.startsWith("/demo/")}
           />
-        ) : null}
+          {tint ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              style={{
+                backgroundColor: tint,
+                mixBlendMode: "color",
+                opacity: 0.92,
+                WebkitMaskImage: `url(${src})`,
+                WebkitMaskSize: "contain",
+                WebkitMaskRepeat: "no-repeat",
+                WebkitMaskPosition: "top center",
+                maskImage: `url(${src})`,
+                maskSize: "contain",
+                maskRepeat: "no-repeat",
+                maskPosition: "top center",
+              }}
+            />
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -158,7 +200,7 @@ function ColorSwatches({
     <div
       role="radiogroup"
       aria-label="Color"
-      className="mt-5 flex flex-wrap items-center justify-center gap-2.5"
+      className="mt-4 flex flex-wrap items-center justify-center gap-2.5"
     >
       {colors.map((color) => {
         const isActive = color.label === selected;
@@ -185,6 +227,46 @@ function ColorSwatches({
   );
 }
 
+function SizeOptions({
+  sizes,
+  selected,
+  onSelect,
+}: {
+  sizes: string[];
+  selected: string | null;
+  onSelect: (size: string) => void;
+}) {
+  if (sizes.length === 0) return null;
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Talle"
+      className="mt-4 flex flex-wrap items-center justify-center gap-2"
+    >
+      {sizes.map((size) => {
+        const isActive = size === selected;
+        return (
+          <button
+            key={size}
+            type="button"
+            role="radio"
+            aria-checked={isActive}
+            onClick={() => onSelect(size)}
+            className={cn(
+              "min-w-9 rounded-md border px-2.5 py-1.5 text-xs font-medium tracking-wide transition-colors",
+              isActive
+                ? "border-neutral-900 bg-neutral-900 text-white"
+                : "border-neutral-300/90 bg-transparent text-neutral-700 hover:border-neutral-500",
+            )}
+          >
+            {size}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ProductRail({
   products,
   eyebrow = "NEW COLLECTION | PREMIUM STREETWEAR",
@@ -197,25 +279,37 @@ export function ProductRail({
   const [slideOpacity, setSlideOpacity] = useState<number[]>([]);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
-  const [viewSide, setViewSide] = useState<"front" | "back">("front");
+  const [viewFace, setViewFace] = useState<FaceView>("front");
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
+  const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const rootRef = useRef<HTMLElement>(null);
+  const detailOpenRef = useRef(false);
 
   const [emblaRef, emblaApi] = useEmblaCarousel(
     {
-      // Infinite wrap: last → first / first → last (needs enough slide width; see basis below)
       loop: true,
       align: "center",
-      skipSnaps: true,
+      // One snap at a time (Hangar travel / mobile swipe)
+      skipSnaps: false,
       containScroll: false,
       dragFree: false,
       slidesToScroll: 1,
-      duration: reduceMotion ? 10 : 28,
+      duration: reduceMotion ? 10 : 32,
     },
-    // Trackpad horizontal + shift+wheel (same snap/inertia path as drag)
     [WheelGesturesPlugin()],
   );
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
+
+  const syncDetailOptions = useCallback(
+    (index: number) => {
+      const product = products[index];
+      if (!product) return;
+      setViewFace("front");
+      setSelectedColor(product.colors[0]?.label ?? null);
+      setSelectedSize(product.sizes[0] ?? null);
+    },
+    [products],
+  );
 
   const updateOpacities = useCallback(() => {
     if (!emblaApi) return;
@@ -227,9 +321,9 @@ export function ProductRail({
       if (engine.options.loop) {
         distance = Math.min(distance, 1 - distance);
       }
-      const t = Math.min(1, distance * 3.2);
-      const opacity = 1 - t * 0.68;
-      return Math.max(0.28, Math.min(1, opacity));
+      const t = Math.min(1, distance * 3.4);
+      const opacity = 1 - t * 0.72;
+      return Math.max(0.22, Math.min(1, opacity));
     });
     const selected = emblaApi.selectedScrollSnap();
     if (next[selected] != null) next[selected] = 1;
@@ -239,8 +333,13 @@ export function ProductRail({
 
   const onSelect = useEffectEvent(() => {
     if (!emblaApi) return;
-    setSelectedIndex(emblaApi.selectedScrollSnap());
+    const next = emblaApi.selectedScrollSnap();
+    setSelectedIndex(next);
     updateOpacities();
+    if (detailOpenRef.current) {
+      // Hangar detail: refresh kind/color/size when travel settles
+      syncDetailOptions(next);
+    }
   });
 
   useEffect(() => {
@@ -263,7 +362,7 @@ export function ProductRail({
   }, [emblaApi, updateOpacities]);
 
   const active = products[selectedIndex] ?? products[0];
-  const canToggleBack = Boolean(active?.backImageUrl);
+  const hasBack = Boolean(active?.backImageUrl);
   const activeColors = active?.colors ?? [];
   const heroColor = activeColors[0] ?? null;
   const colorLabel =
@@ -275,19 +374,34 @@ export function ProductRail({
     selectedHex: colorOption?.hex,
     heroHex: heroColor?.hex,
   });
+  const sizeLabel =
+    selectedSize && active?.sizes.includes(selectedSize)
+      ? selectedSize
+      : (active?.sizes[0] ?? null);
 
   const openDetail = useCallback(() => {
-    setViewSide("front");
-    const first = products[selectedIndex]?.colors[0]?.label ?? null;
-    setSelectedColor(first);
+    syncDetailOptions(selectedIndex);
+    detailOpenRef.current = true;
     setDetailOpen(true);
-  }, [products, selectedIndex]);
+  }, [selectedIndex, syncDetailOptions]);
 
   const closeDetail = useCallback(() => {
+    detailOpenRef.current = false;
     setDetailOpen(false);
-    setViewSide("front");
+    setViewFace("front");
     setSelectedColor(null);
+    setSelectedSize(null);
   }, []);
+
+  const goDetailNeighbor = useCallback(
+    (direction: 1 | -1) => {
+      if (!emblaApi || products.length === 0) return;
+      if (direction > 0) emblaApi.scrollNext();
+      else emblaApi.scrollPrev();
+      // Options sync via selectedIndex effect after Embla settles
+    },
+    [emblaApi, products.length],
+  );
 
   const handleSlideActivate = useCallback(
     (index: number) => {
@@ -340,7 +454,16 @@ export function ProductRail({
       const focusedInside = rootRef.current.contains(document.activeElement);
       if (!focusedInside && document.activeElement !== document.body) return;
 
-      if (detailOpen) return;
+      if (detailOpen) {
+        if (event.key === "ArrowRight") {
+          event.preventDefault();
+          goDetailNeighbor(1);
+        } else if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          goDetailNeighbor(-1);
+        }
+        return;
+      }
 
       if (!emblaApi) return;
       if (event.key === "ArrowRight") {
@@ -357,16 +480,34 @@ export function ProductRail({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [closeDetail, detailOpen, emblaApi, openDetail]);
+  }, [
+    closeDetail,
+    detailOpen,
+    emblaApi,
+    goDetailNeighbor,
+    openDetail,
+  ]);
 
   if (products.length === 0) return null;
 
-  const detailCopy =
-    viewSide === "back"
+  const detailLine =
+    viewFace === "back"
       ? active.backDetail || active.subtitle
-      : colorLabel
-        ? `${active.subtitle}${active.subtitle ? " · " : ""}${colorLabel}`
-        : active.subtitle;
+      : [active.subtitle, colorLabel].filter(Boolean).join(" · ");
+
+  const pdpHref = (() => {
+    const params = new URLSearchParams();
+    if (colorLabel) params.set("color", colorLabel);
+    if (sizeLabel) params.set("size", sizeLabel);
+    const query = params.toString();
+    return query
+      ? `/producto/${active.slug}?${query}`
+      : `/producto/${active.slug}`;
+  })();
+
+  const faceTabs: FaceView[] = hasBack
+    ? ["front", "side", "back"]
+    : ["front", "side"];
 
   return (
     <section
@@ -380,7 +521,7 @@ export function ProductRail({
           id={labelId}
           className={cn(
             "text-center text-[11px] font-medium tracking-[0.22em] text-neutral-500 uppercase transition-opacity duration-300 sm:text-xs",
-            detailOpen ? "opacity-0" : "opacity-100",
+            detailOpen ? "opacity-25" : "opacity-100",
           )}
         >
           {eyebrow}
@@ -391,22 +532,22 @@ export function ProductRail({
             aria-hidden
             className={cn(
               "pointer-events-none absolute top-[1.65rem] right-0 left-0 z-30 h-px bg-neutral-400/80 transition-opacity duration-300 sm:top-[1.85rem]",
-              detailOpen ? "opacity-0" : "opacity-100",
+              detailOpen ? "opacity-20" : "opacity-100",
             )}
           />
 
           <div
             className={cn(
-              "transition-opacity duration-300",
-              // Detail: hide rail entirely — only the focused cutout in the overlay
+              "transition-[opacity,filter] duration-300",
+              // Hangar open: dim others ~0.1, keep rail ambient behind focus
               detailOpen
-                ? "pointer-events-none invisible absolute inset-0 opacity-0"
-                : "relative opacity-100",
+                ? "pointer-events-none opacity-[0.1] blur-[1px]"
+                : "opacity-100",
             )}
             aria-hidden={detailOpen}
           >
             <div
-              className="overflow-hidden [perspective:1200px]"
+              className="overflow-hidden [perspective:1280px]"
               ref={emblaRef}
             >
               <div className="flex touch-pan-y [transform-style:preserve-3d]">
@@ -419,20 +560,32 @@ export function ProductRail({
                     products.length,
                   );
                   const faceFront =
-                    isSelected || hoveredIndex === index || Boolean(reduceMotion);
+                    isSelected ||
+                    hoveredIndex === index ||
+                    Boolean(reduceMotion);
                   const rotateY = sideTiltDeg(offset, faceFront);
+                  const rotateZ = reduceMotion
+                    ? 0
+                    : neighborSwing(offset, faceFront);
+                  const packX =
+                    faceFront || offset === 0
+                      ? 0
+                      : offset < 0
+                        ? PACK_X_PCT
+                        : -PACK_X_PCT;
                   const origin =
-                    offset < 0 ? "100% 40%" : offset > 0 ? "0% 40%" : "50% 40%";
+                    offset < 0 ? "100% 18%" : offset > 0 ? "0% 18%" : "50% 18%";
                   return (
                     <div
                       key={product.id}
                       className={cn(
-                        "relative min-w-0 shrink-0 grow-0 basis-[52%] px-0 sm:basis-[34%] md:basis-[23%] lg:basis-[16.5%]",
+                        // Dense Hangar spacing (~0.36m metaphor via narrow basis)
+                        "relative min-w-0 shrink-0 grow-0 basis-[48%] px-0 sm:basis-[30%] md:basis-[20%] lg:basis-[14.5%]",
                         isSelected ? "z-20" : "z-0",
                       )}
                       style={{ transformStyle: "preserve-3d" }}
                     >
-                      <button
+                      <motion.button
                         type="button"
                         aria-label={
                           isSelected
@@ -452,14 +605,27 @@ export function ProductRail({
                           if (event.detail === 0) handleSlideActivate(index);
                         }}
                         className="group w-full cursor-grab border-0 bg-transparent p-0 text-left outline-none focus:outline-none focus-visible:outline-none active:cursor-grabbing"
-                        style={{
-                          opacity: faceFront ? Math.max(opacity, 0.92) : opacity,
-                          transform: `rotateY(${rotateY}deg)`,
-                          transformOrigin: origin,
-                          transition: reduceMotion
-                            ? undefined
-                            : "transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms linear",
-                        }}
+                        animate={
+                          reduceMotion
+                            ? {
+                                opacity: faceFront
+                                  ? Math.max(opacity, 0.92)
+                                  : opacity,
+                                rotateY: 0,
+                                rotateZ: 0,
+                                x: "0%",
+                              }
+                            : {
+                                opacity: faceFront
+                                  ? Math.max(opacity, 0.92)
+                                  : opacity,
+                                rotateY,
+                                rotateZ,
+                                x: `${packX}%`,
+                              }
+                        }
+                        transition={FLIP_SPRING}
+                        style={{ transformOrigin: origin }}
                       >
                         {isSelected && !detailOpen ? (
                           <motion.div
@@ -468,18 +634,20 @@ export function ProductRail({
                           >
                             <GarmentVisual
                               product={product}
-                              side="front"
+                              face="front"
                               priority={index < 3}
+                              showPriceTag
                             />
                           </motion.div>
                         ) : (
                           <GarmentVisual
                             product={product}
-                            side="front"
+                            face="front"
                             priority={index < 2}
+                            showPriceTag={isSelected}
                           />
                         )}
-                      </button>
+                      </motion.button>
                     </div>
                   );
                 })}
@@ -490,7 +658,7 @@ export function ProductRail({
           <div
             className={cn(
               "mt-auto flex flex-col items-center pt-8 transition-opacity duration-300",
-              detailOpen ? "pointer-events-none invisible opacity-0" : "opacity-100",
+              detailOpen ? "pointer-events-none opacity-0" : "opacity-100",
             )}
           >
             <div className="relative h-8 w-full max-w-md text-center">
@@ -519,7 +687,7 @@ export function ProductRail({
             {detailOpen ? (
               <motion.div
                 key="rail-detail"
-                className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#f3f2ef] px-4"
+                className="absolute inset-0 z-50 flex flex-col items-center justify-center px-4"
                 initial={reduceMotion ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={reduceMotion ? undefined : { opacity: 0 }}
@@ -533,9 +701,25 @@ export function ProductRail({
                   ← Volver
                 </button>
 
-                <p className="relative z-10 mb-4 text-xs tracking-[0.18em] text-neutral-500 tabular-nums">
-                  {formatCounter(selectedIndex, products.length)}
-                </p>
+                <div className="relative z-10 mb-3 flex items-center gap-3 text-xs tracking-[0.18em] text-neutral-500 tabular-nums">
+                  <button
+                    type="button"
+                    aria-label="Prenda anterior"
+                    onClick={() => goDetailNeighbor(-1)}
+                    className="rounded px-1 py-0.5 hover:text-neutral-800"
+                  >
+                    ←
+                  </button>
+                  <span>{formatCounter(selectedIndex, products.length)}</span>
+                  <button
+                    type="button"
+                    aria-label="Prenda siguiente"
+                    onClick={() => goDetailNeighbor(1)}
+                    className="rounded px-1 py-0.5 hover:text-neutral-800"
+                  >
+                    →
+                  </button>
+                </div>
 
                 <motion.div
                   layoutId={`rail-garment-${active.id}`}
@@ -544,29 +728,43 @@ export function ProductRail({
                 >
                   <GarmentVisual
                     product={active}
-                    side={viewSide}
+                    face={viewFace}
                     priority
-                    tintHex={viewSide === "front" ? detailTint : null}
+                    tintHex={viewFace !== "back" ? detailTint : null}
                     showBadge={false}
                   />
                 </motion.div>
 
-                <div className="relative z-10 mt-6 max-w-md text-center">
-                  <h3 className="text-xl font-semibold tracking-tight text-neutral-900 sm:text-2xl">
+                <div className="relative z-10 mt-5 w-full max-w-md text-center">
+                  <p className="text-[11px] font-medium tracking-[0.2em] text-neutral-500 uppercase">
+                    {active.kind}
+                  </p>
+                  <h3 className="mt-1 text-xl font-semibold tracking-tight text-neutral-900 sm:text-2xl">
                     {active.name}
                   </h3>
+                  {active.price > 0 ? (
+                    <p className="mt-1 text-sm font-medium text-neutral-800">
+                      {formatPrice(active.price)}
+                    </p>
+                  ) : null}
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.p
-                      key={`${active.id}-${viewSide}-${colorLabel ?? ""}`}
+                      key={`${active.id}-${viewFace}-${colorLabel ?? ""}`}
                       initial={reduceMotion ? false : { opacity: 0, y: 4 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={reduceMotion ? undefined : { opacity: 0 }}
                       transition={FADE}
                       className="mt-2 text-sm leading-relaxed text-neutral-600"
                     >
-                      {detailCopy}
+                      {detailLine}
                     </motion.p>
                   </AnimatePresence>
+
+                  <SizeOptions
+                    sizes={active.sizes}
+                    selected={sizeLabel}
+                    onSelect={setSelectedSize}
+                  />
 
                   <ColorSwatches
                     colors={activeColors}
@@ -574,38 +772,36 @@ export function ProductRail({
                     onSelect={setSelectedColor}
                   />
 
-                  {canToggleBack ? (
-                    <div
-                      role="tablist"
-                      aria-label="Vista del producto"
-                      className="mt-5 flex items-center justify-center gap-6 text-sm tracking-wide text-neutral-500"
-                    >
-                      {(["front", "back"] as const).map((side) => (
-                        <button
-                          key={side}
-                          type="button"
-                          role="tab"
-                          aria-selected={viewSide === side}
-                          onClick={() => setViewSide(side)}
-                          className={cn(
-                            "pb-0.5 uppercase transition-colors",
-                            viewSide === side
-                              ? "font-semibold text-neutral-900 underline decoration-neutral-900 underline-offset-6"
-                              : "hover:text-neutral-800",
-                          )}
-                        >
-                          {side === "front" ? "Front" : "Back"}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
+                  <div
+                    role="tablist"
+                    aria-label="Vista del producto"
+                    className="mt-5 flex items-center justify-center gap-5 text-sm tracking-wide text-neutral-500"
+                  >
+                    {faceTabs.map((face) => (
+                      <button
+                        key={face}
+                        type="button"
+                        role="tab"
+                        aria-selected={viewFace === face}
+                        onClick={() => setViewFace(face)}
+                        className={cn(
+                          "pb-0.5 uppercase transition-colors",
+                          viewFace === face
+                            ? "font-semibold text-neutral-900 underline decoration-neutral-900 underline-offset-6"
+                            : "hover:text-neutral-800",
+                        )}
+                      >
+                        {face === "front"
+                          ? "Front"
+                          : face === "side"
+                            ? "Side"
+                            : "Back"}
+                      </button>
+                    ))}
+                  </div>
 
                   <Link
-                    href={
-                      colorLabel
-                        ? `/producto/${active.slug}?color=${encodeURIComponent(colorLabel)}`
-                        : `/producto/${active.slug}`
-                    }
+                    href={pdpHref}
                     className="mt-6 inline-flex items-center justify-center rounded-full border border-neutral-300/90 bg-[#e8e6e1] px-6 py-2.5 text-sm font-medium text-neutral-900 transition-colors hover:bg-[#dedad3]"
                   >
                     {ctaLabel}

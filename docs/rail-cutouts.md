@@ -26,13 +26,15 @@ Assets seed en `public/demo/rail/`. `seedRailMeta` apunta `railImageUrl` / `rail
 
 El rail **excluye** accesorios tipo cinturón (`cinturon-de-levantamiento`): solo prendas colgables.
 
-## Motion (storefront)
+## Motion (storefront) — Hangar feel (CSS/Motion/Embla, no Three.js)
 
-- Laterales: `rotateY` idle (~88°, perfil casi de canto) + pack hacia el centro (menos gap).
-- Centro activo o hover: volteo completo a frente (`rotateY(0)`).
-- Detail: solo la prenda activa (rail oculto). Swatches = círculos hex; retinten el cutout (`mix-blend-mode: color` + mask), nunca thumbs de catálogo.
-- Rail solo admite cutouts transparentes (`includesHanger`); sin placas opacas.
-- El drag/snap sigue sin parallax de scroll; el tilt es estado idle/hover, no interpolación continua del scroll.
+- Laterales densos: bases angostas + pack leve + `rotateY` idle ~86° (spring) + `rotateZ` pendulum vecinos.
+- Centro / hover: spring a frente (`rotateY(0)`).
+- Detail: rail atenuado (~0.1); panel con kind, precio, talles, swatches, Front/Side/Back.
+- Side: reusa cutout front + `rotateY(78°)` (sin asset side dedicado).
+- Swatches retinten cutout (`mix-blend-mode: color` + mask), nunca thumbs de catálogo.
+- Rail solo cutouts transparentes (`includesHanger`).
+- Teclado: Esc cierra; flechas next/prev también con detail abierto.
 
 ## Variedad demo (Goat)
 

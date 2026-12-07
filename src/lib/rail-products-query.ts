@@ -71,6 +71,17 @@ export type RailProduct = {
   sizes: string[];
   /** Distinct variant colors for detail swatches (existing ProductVariant.color). */
   colors: RailColorOption[];
+  /** Cart-ready variants (Nexus cart store). */
+  cartVariants: RailCartVariant[];
+};
+
+export type RailCartVariant = {
+  id: string;
+  size: string;
+  color: string;
+  price: number;
+  stock: number;
+  imageUrl: string;
 };
 
 function normalizeBadgeTone(value: string | null | undefined): RailBadgeTone {
@@ -116,6 +127,7 @@ type ProductRow = {
   railBackImageUrl: string | null;
   railBackDetail: string | null;
   variants: {
+    id: string;
     imageUrl: string;
     price: unknown;
     stock: number;
@@ -177,6 +189,14 @@ function mapRailProduct(product: ProductRow): RailProduct {
     ),
     HERO_COLOR_BY_SLUG[product.slug],
   );
+  const cartVariants: RailCartVariant[] = product.variants.map((variant) => ({
+    id: variant.id,
+    size: variant.size,
+    color: variant.color,
+    price: Number(variant.price) || 0,
+    stock: variant.stock,
+    imageUrl: variant.imageUrl || imageUrl,
+  }));
 
   return {
     id: product.id,
@@ -200,6 +220,7 @@ function mapRailProduct(product: ProductRow): RailProduct {
     price,
     sizes,
     colors,
+    cartVariants,
   };
 }
 
@@ -249,6 +270,7 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
           variants: {
             orderBy: { price: "asc" },
             select: {
+              id: true,
               imageUrl: true,
               price: true,
               stock: true,
@@ -272,6 +294,7 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
           variants: {
             orderBy: { price: "asc" },
             select: {
+              id: true,
               imageUrl: true,
               price: true,
               stock: true,
@@ -315,6 +338,7 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
           variants: {
             orderBy: { price: "asc" },
             select: {
+              id: true,
               imageUrl: true,
               price: true,
               stock: true,
@@ -334,7 +358,7 @@ const getCachedRailProducts = (storeId: string, limit: number) =>
         ),
       ).slice(0, limit);
     },
-    ["rail-products", storeId, String(limit), "hangar-feel-v1"],
+    ["rail-products", storeId, String(limit), "hangar-three-v1"],
     {
       revalidate: STOREFRONT_CATALOG_REVALIDATE_SECONDS,
       tags: [RAIL_PRODUCTS_CACHE_TAG, `${RAIL_PRODUCTS_CACHE_TAG}:${storeId}`],

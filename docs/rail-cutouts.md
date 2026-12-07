@@ -1,6 +1,6 @@
 # Rail cutouts (perchero)
 
-La sección Rail del home (app1) espera **prendas sueltas** — PNG/WebP con alpha, colgadas de un gancho — no fotos de catálogo con fondo/rectángulo.
+La sección Rail del home (app1) es un **Hangar WebGL** (Three.js / R3F): habitación + barra + prendas texturizadas con cutouts transparentes.
 
 ## Requisitos de imagen
 
@@ -10,7 +10,8 @@ La sección Rail del home (app1) espera **prendas sueltas** — PNG/WebP con alp
 | Contenido | Prenda + hanger (gancho visible arriba) |
 | Fondo | Transparente (sin plate, sin estudio opaco) |
 | Encuadre | Gancho alineable a la línea horizontal del rail |
-| Front/Back | Opcional: segundo cutout para el toggle |
+| Front/Back | Opcional: segundo cutout para el toggle Back |
+| Side | Si no hay asset side, se reusa front + yaw morph en Three.js |
 
 Fotos de modelo / Unsplash **no** alcanzan: se ven como tarjeta de catálogo.
 
@@ -26,16 +27,9 @@ Assets seed en `public/demo/rail/`. `seedRailMeta` apunta `railImageUrl` / `rail
 
 El rail **excluye** accesorios tipo cinturón (`cinturon-de-levantamiento`): solo prendas colgables.
 
-## Motion (storefront) — Hangar feel (CSS/Motion/Embla, no Three.js)
+## Motion (Hangar / Three.js)
 
-- Laterales densos: bases angostas + pack leve + `rotateY` idle ~86° (spring) + `rotateZ` pendulum vecinos.
-- Centro / hover: spring a frente (`rotateY(0)`).
-- Detail: rail atenuado (~0.1); panel con kind, precio, talles, swatches, Front/Side/Back.
-- Side: reusa cutout front + `rotateY(78°)` (sin asset side dedicado).
-- Swatches retinten cutout (`mix-blend-mode: color` + mask), nunca thumbs de catálogo.
-- Rail solo cutouts transparentes (`includesHanger`).
-- Teclado: Esc cierra; flechas next/prev también con detail abierto.
-
-## Variedad demo (Goat)
-
-Preferidos en rail: hoodies/buzos (`hoodie-oversize-post-wod`, `buzo-french-terry`, `buzo-crop-mujer`, `buzo-full-zip-tech`, `buzo-half-zip-performance`) + remera/top existentes. Cutouts en `public/demo/rail/{slug}.webp`.
+- Gap denso (~0.36), laterales yaw casi de canto; spring `damp` a frente en select/hover.
+- Camera pan + snap por índice; open: prenda adelante, resto opacity ~0.1.
+- Panel HTML: kind, precio, talles, swatches, Front/Side/Back, add-to-cart Nexus.
+- `prefers-reduced-motion`: poses estáticas.

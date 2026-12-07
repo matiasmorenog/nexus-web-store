@@ -415,7 +415,93 @@ export type GoatEnrichSummary = {
   crmCustomers: number;
   crmSegments: number;
   wishlistItems: number;
+  railProducts: number;
 };
+
+const RAIL_BADGE_SEED: Array<{
+  label: string | null;
+  tone: "dark" | "light" | null;
+}> = [
+  { label: "-20%", tone: "dark" },
+  { label: "ONLY 2 LEFT", tone: "light" },
+  { label: "NEW", tone: "light" },
+  { label: "-15%", tone: "dark" },
+  { label: "NEW", tone: "dark" },
+  { label: null, tone: null },
+];
+
+const RAIL_SEED_SLUGS = [
+  "hoodie-oversize-post-wod",
+  "buzo-french-terry",
+  "buzo-crop-mujer",
+  "buzo-full-zip-tech",
+  "buzo-half-zip-performance",
+  "remera-dry-fit-wod",
+  "top-deportivo-sin-mangas",
+  "legging-seamless-cintura-alta",
+] as const;
+
+async function seedRailMeta(prisma: PrismaClient, storeId: string) {
+  const { existsSync } = await import("node:fs");
+  const path = await import("node:path");
+
+  // Feature hangable variety for the rail (hoodies + color), keep belt off rail via query exclude.
+  await prisma.product.updateMany({
+    where: { storeId, slug: { in: [...RAIL_SEED_SLUGS] } },
+    data: { featured: true },
+  });
+
+  const targets = await prisma.product.findMany({
+    where: {
+      storeId,
+      active: true,
+      OR: [
+        { slug: { in: [...RAIL_SEED_SLUGS] } },
+        { featured: true },
+      ],
+    },
+    take: 12,
+  });
+
+  for (let index = 0; index < targets.length; index += 1) {
+    const product = targets[index];
+    const badge = RAIL_BADGE_SEED[index % RAIL_BADGE_SEED.length];
+    const frontCutout = `/demo/rail/${product.slug}.webp`;
+    const backCutout = `/demo/rail/${product.slug}-back.webp`;
+    const frontAbs = path.join(
+      process.cwd(),
+      "public",
+      "demo",
+      "rail",
+      `${product.slug}.webp`,
+    );
+    const backAbs = path.join(
+      process.cwd(),
+      "public",
+      "demo",
+      "rail",
+      `${product.slug}-back.webp`,
+    );
+
+    await prisma.product.update({
+      where: { id: product.id },
+      data: {
+        railSubtitle:
+          product.description.split(/[.!?]/)[0]?.trim().slice(0, 110) || null,
+        railBadgeLabel: badge.label,
+        railBadgeTone: badge.tone,
+        // Transparent hanger cutouts (public/demo/rail). Not catalog plates.
+        railImageUrl: existsSync(frontAbs) ? frontCutout : null,
+        railBackImageUrl: existsSync(backAbs) ? backCutout : null,
+        railBackDetail: existsSync(backAbs)
+          ? `Vista espalda · ${product.category}`
+          : null,
+      },
+    });
+  }
+
+  return targets.length;
+}
 
 export async function enrichGoatDemo(
   prisma: PrismaClient,
@@ -449,6 +535,7 @@ export async function enrichGoatDemo(
     userByEmail,
     now,
   );
+  const railProducts = await seedRailMeta(prisma, storeId);
 
   return {
     storeSlug: GOAT_DEMO_STORE_SLUG,
@@ -458,6 +545,7 @@ export async function enrichGoatDemo(
     crmCustomers: crm.customers,
     crmSegments: crm.segments,
     wishlistItems,
+    railProducts,
   };
 }
 

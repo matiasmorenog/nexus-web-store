@@ -5,7 +5,10 @@ import {
   FeaturedProductsSection,
   FeaturedProductsSectionShell,
 } from "@/themes/app1/components/featured-products-section";
-import { StorefrontSkeletonFeaturedProducts } from "@/components/storefront/storefront-skeleton";
+import { ProductRailSection } from "@/components/storefront/product-rail/product-rail-section";
+import {
+  StorefrontSkeletonFeaturedProducts,
+} from "@/components/storefront/storefront-skeleton";
 import {
   getEnabledHomeSections,
   getStoreHomeContent,
@@ -27,6 +30,18 @@ function renderApp1Section(section: HomeSection, storeDisplayName: string) {
           storeDisplayName={storeDisplayName}
           slides={toHomeHeroSlides(section.content.slides)}
           autoplayMs={section.content.autoplayMs}
+        />
+      );
+    case "products.rail":
+      return (
+        <ProductRailSection
+          key={section.id}
+          content={{
+            eyebrow: section.content.eyebrow,
+            ctaLabel: section.content.ctaLabel,
+            ctaHref: section.content.ctaHref,
+            limit: section.content.limit,
+          }}
         />
       );
     case "featured.products":

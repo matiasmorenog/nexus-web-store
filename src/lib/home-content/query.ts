@@ -24,20 +24,40 @@ async function loadHomeContentRow(storeId: string) {
   });
 }
 
+/** Insert default sections whose type is missing from a stored payload (e.g. products.rail). */
+function mergeMissingDefaultSections(
+  payload: HomeContentPayload,
+  defaults: HomeContentPayload,
+): HomeContentPayload {
+  const presentTypes = new Set(payload.sections.map((section) => section.type));
+  const missing = defaults.sections.filter(
+    (section) => !presentTypes.has(section.type),
+  );
+  if (missing.length === 0) return payload;
+  return {
+    version: HOME_CONTENT_VERSION,
+    sections: sortHomeSections([...payload.sections, ...missing]),
+  };
+}
+
 function parsePayload(
   raw: unknown,
   vertical: StoreVertical,
   storeDisplayName: string,
 ): HomeContentPayload {
+  const defaults = buildDefaultHomeContent(vertical, storeDisplayName);
   const parsed = homeContentPayloadSchema.safeParse(raw);
   if (parsed.success) {
-    return {
-      version: HOME_CONTENT_VERSION,
-      sections: sortHomeSections(parsed.data.sections),
-    };
+    return mergeMissingDefaultSections(
+      {
+        version: HOME_CONTENT_VERSION,
+        sections: sortHomeSections(parsed.data.sections),
+      },
+      defaults,
+    );
   }
 
-  return buildDefaultHomeContent(vertical, storeDisplayName);
+  return defaults;
 }
 
 export async function getStoreHomeContent(
@@ -92,10 +112,13 @@ export async function getStoreHomeContentForAdmin(
     return defaults;
   }
 
-  return {
-    version: HOME_CONTENT_VERSION,
-    sections: sortHomeSections(parsed.data.sections),
-  };
+  return mergeMissingDefaultSections(
+    {
+      version: HOME_CONTENT_VERSION,
+      sections: sortHomeSections(parsed.data.sections),
+    },
+    defaults,
+  );
 }
 
 export function getEnabledHomeSections(payload: HomeContentPayload) {

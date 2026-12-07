@@ -7,6 +7,8 @@ import {
 const nextConfig: NextConfig = {
   // Permite varios `next dev` en paralelo (app1/app2/app3) con NEXT_DIST_DIR distinto.
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  // Rail Hangar (Three / R3F) — ensure ESM packages resolve under Turbopack
+  transpilePackages: ["three", "@react-three/fiber", "@react-three/drei"],
   // Turbopack's trace misses libvips (loaded via dlopen), so sharp fails on Vercel without it.
   outputFileTracingIncludes: {
     "/api/admin/upload": [

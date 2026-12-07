@@ -14,6 +14,7 @@ import {
   AdminFormAlert,
   AdminFormGrid,
   AdminTextarea,
+  adminSelectClass,
 } from "@/components/admin/admin-form";
 import { AdminStoreQrPreview } from "@/components/admin/admin-store-qr-card";
 import { ProductTaxonomyFields } from "@/components/admin/product-taxonomy-fields";
@@ -34,6 +35,12 @@ type ProductEditFormProps = {
     featured: boolean;
     promo2x1: boolean;
     active: boolean;
+    railSubtitle: string | null;
+    railBadgeLabel: string | null;
+    railBadgeTone: string | null;
+    railImageUrl: string | null;
+    railBackImageUrl: string | null;
+    railBackDetail: string | null;
   };
   open: boolean;
   onToggle: () => void;
@@ -177,6 +184,71 @@ export function ProductEditForm({
             ) : product.promo2x1 ? (
               <input type="hidden" name="promo2x1" value="on" />
             ) : null}
+
+            <div className="sm:col-span-2 border-t border-neutral-200 pt-4">
+              <p className="text-sm font-medium text-neutral-800">Rail (perchero)</p>
+              <p className="mt-1 text-xs text-neutral-500">
+                Cutout PNG/WebP transparente con gancho (sin fondo de catálogo).
+                Badge vacío puede autocompletarse (NEW / stock bajo).
+              </p>
+            </div>
+            <div className="sm:col-span-2">
+              <Label htmlFor="railSubtitle">Subtítulo Rail</Label>
+              <Input
+                id="railSubtitle"
+                name="railSubtitle"
+                defaultValue={product.railSubtitle ?? ""}
+                placeholder="Premium fleece hoodie"
+              />
+            </div>
+            <div>
+              <Label htmlFor="railBadgeLabel">Badge</Label>
+              <Input
+                id="railBadgeLabel"
+                name="railBadgeLabel"
+                defaultValue={product.railBadgeLabel ?? ""}
+                placeholder="NEW / -20% / ONLY 2 LEFT"
+              />
+            </div>
+            <div>
+              <Label htmlFor="railBadgeTone">Tono badge</Label>
+              <select
+                id="railBadgeTone"
+                name="railBadgeTone"
+                className={adminSelectClass}
+                defaultValue={product.railBadgeTone ?? "dark"}
+              >
+                <option value="dark">Oscuro</option>
+                <option value="light">Claro</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <Label htmlFor="railImageUrl">Cutout frente (URL PNG/WebP)</Label>
+              <Input
+                id="railImageUrl"
+                name="railImageUrl"
+                defaultValue={product.railImageUrl ?? ""}
+                placeholder="/demo/rail/slug.webp"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label htmlFor="railBackImageUrl">Cutout espalda (URL)</Label>
+              <Input
+                id="railBackImageUrl"
+                name="railBackImageUrl"
+                defaultValue={product.railBackImageUrl ?? ""}
+                placeholder="/demo/rail/slug-back.webp"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label htmlFor="railBackDetail">Detalle vista espalda</Label>
+              <AdminTextarea
+                id="railBackDetail"
+                name="railBackDetail"
+                rows={2}
+                defaultValue={product.railBackDetail ?? ""}
+              />
+            </div>
           </AdminFormGrid>
 
           <AdminFormActions>

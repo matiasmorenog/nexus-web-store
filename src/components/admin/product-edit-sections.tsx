@@ -22,6 +22,12 @@ type ProductEditSectionsProps = {
     promo2x1: boolean;
     active: boolean;
     hasSize: boolean;
+    railSubtitle: string | null;
+    railBadgeLabel: string | null;
+    railBadgeTone: string | null;
+    railImageUrl: string | null;
+    railBackImageUrl: string | null;
+    railBackDetail: string | null;
   };
   promo2x1Selectable?: boolean;
   canManage?: boolean;

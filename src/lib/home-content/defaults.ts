@@ -190,6 +190,18 @@ export function buildDefaultApp1HomeContent(
         },
       },
       {
+        id: "rail",
+        type: "products.rail",
+        enabled: true,
+        order: 15,
+        content: {
+          eyebrow: "NEW COLLECTION | PREMIUM STREETWEAR",
+          ctaLabel: "Shop the Collection",
+          ctaHref: "/productos?destacados=1",
+          limit: 8,
+        },
+      },
+      {
         id: "featured",
         type: "featured.products",
         enabled: true,

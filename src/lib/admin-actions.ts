@@ -234,6 +234,14 @@ async function updateProductImpl(productId: string, formData: FormData) {
       ? product.slug
       : await uniqueProductSlug(storeId, name, productId);
 
+  const emptyToNull = (value: FormDataEntryValue | null) => {
+    const text = String(value ?? "").trim();
+    return text.length > 0 ? text : null;
+  };
+  const badgeToneRaw = emptyToNull(formData.get("railBadgeTone"));
+  const railBadgeTone =
+    badgeToneRaw === "light" || badgeToneRaw === "dark" ? badgeToneRaw : null;
+
   await db.product.update({
     where: { id: productId },
     data: {
@@ -245,6 +253,12 @@ async function updateProductImpl(productId: string, formData: FormData) {
       featured: formData.get("featured") === "on",
       promo2x1: formData.get("promo2x1") === "on",
       active: formData.get("active") === "on",
+      railSubtitle: emptyToNull(formData.get("railSubtitle")),
+      railBadgeLabel: emptyToNull(formData.get("railBadgeLabel")),
+      railBadgeTone,
+      railImageUrl: emptyToNull(formData.get("railImageUrl")),
+      railBackImageUrl: emptyToNull(formData.get("railBackImageUrl")),
+      railBackDetail: emptyToNull(formData.get("railBackDetail")),
     },
   });
 

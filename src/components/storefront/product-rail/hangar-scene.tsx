@@ -32,19 +32,24 @@ export type HangarSceneProps = {
   onOpenIndex: (index: number) => void;
 };
 
-/** Shared camera travel velocity (m/s) — drives hook pendulum while panning. */
+/** Strip travel velocity (m/s) — drives hook pendulum while garments pan. */
 const travel = { vel: 0 };
 
-function garmentX(index: number, count: number) {
-  const mid = (count - 1) / 2;
-  return (index - mid) * HANGAR_GAP;
+function wrapIndex(index: number, count: number) {
+  if (count <= 0) return 0;
+  return ((index % count) + count) % count;
 }
 
-function RailRodAlongX({ count }: { count: number }) {
-  const width = Math.max(count * HANGAR_GAP + 1.4, 3.2);
+/** Local X of garment slot along the hanging strip (0-based, not centered). */
+function slotX(index: number) {
+  return index * HANGAR_GAP;
+}
+
+function FixedRailBar() {
+  // Wide fixed bar in view — does not move with the garment strip
   return (
     <mesh position={[0, HANGAR_RAIL_Y, 0]} rotation={[0, 0, Math.PI / 2]}>
-      <cylinderGeometry args={[0.014, 0.014, width, 20]} />
+      <cylinderGeometry args={[0.014, 0.014, 8.5, 20]} />
       <meshStandardMaterial color="#8f8f8b" metalness={0.9} roughness={0.25} />
     </mesh>
   );
@@ -60,6 +65,7 @@ function GarmentMesh({
   product,
   index,
   count,
+  copyOffset,
   selectedIndex,
   hoveredIndex,
   open,
@@ -73,6 +79,8 @@ function GarmentMesh({
   product: RailProduct;
   index: number;
   count: number;
+  /** Extra strip copies for infinite loop (−1 | 0 | 1) * count slots */
+  copyOffset: number;
   selectedIndex: number;
   hoveredIndex: number | null;
   open: boolean;
@@ -89,14 +97,17 @@ function GarmentMesh({
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
   const swing = useRef({ angle: 0, vel: 0 });
 
-  const isSelected = index === selectedIndex;
+  const isSelected = index === selectedIndex && copyOffset === 0;
   const faceFront =
     reduceMotion ||
     isSelected ||
-    hoveredIndex === index ||
+    (hoveredIndex === index && copyOffset === 0) ||
     (open && isSelected);
 
-  const offset = index - selectedIndex;
+  // Shortest signed distance on the loop for side-facing yaw
+  let offset = index - selectedIndex;
+  if (offset > count / 2) offset -= count;
+  if (offset < -count / 2) offset += count;
   const sideSign = offset === 0 ? 0 : offset < 0 ? 1 : -1;
 
   const frontTex = useTexture(product.imageUrl);
@@ -127,15 +138,14 @@ function GarmentMesh({
     }
 
     const targetZ = open && isSelected ? HANGAR_OPEN_Z : 0;
-    const targetOpacity = open && !isSelected ? 0.1 : 1;
+    const targetOpacity =
+      open && !isSelected ? 0.1 : open && copyOffset !== 0 ? 0 : 1;
 
-    // Pendulum on the hook while the rail travels (reel “amacarse”)
+    // Pendulum on the hook while the garment strip pans (“amacarse”)
     if (!reduceMotion && !open) {
-      const camVel = travel.vel;
-      // Opposite lean: clothes lag behind the pan direction
-      const drive = THREE.MathUtils.clamp(-camVel * 0.55, -1.8, 1.8);
+      const stripVel = travel.vel;
+      const drive = THREE.MathUtils.clamp(-stripVel * 0.55, -1.8, 1.8);
       swing.current.vel += drive * safeDt;
-      // Spring back to rest + damping (hanging mass)
       swing.current.vel += -swing.current.angle * 28 * safeDt;
       swing.current.vel *= Math.exp(-5.5 * safeDt);
       swing.current.angle += swing.current.vel * safeDt;
@@ -150,7 +160,6 @@ function GarmentMesh({
       swing.current.angle = 0;
       swing.current.vel = 0;
     } else {
-      // Soft settle when detail is open
       damp(pivot.current.rotation, "z", 0, 0.25, safeDt);
       swing.current.angle = pivot.current.rotation.z;
       swing.current.vel = 0;
@@ -177,16 +186,14 @@ function GarmentMesh({
     }
   });
 
-  const x = garmentX(index, count);
+  const x = slotX(index + copyOffset * count);
 
   return (
     <group position={[x, HANGAR_RAIL_Y, 0]}>
-      {/* Hook on the rail (pivot origin) */}
       <mesh position={[0, -0.02, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[0.03, 0.007, 8, 20, Math.PI]} />
         <meshStandardMaterial color="#6e6e6a" metalness={0.8} roughness={0.35} />
       </mesh>
-      {/* Swing group — rotates around the hook like a hanging garment */}
       <group ref={pivot}>
         <mesh
           ref={board}
@@ -233,45 +240,105 @@ function GarmentMesh({
   );
 }
 
-function CameraRig({
-  focusX,
+/** Camera stays put — only Z eases in/out for open focus. Rail never pans. */
+function FixedCamera({
   open,
   reduceMotion,
 }: {
-  focusX: number;
   open: boolean;
   reduceMotion: boolean;
 }) {
   const { camera } = useThree();
-  const look = useRef(new THREE.Vector3(0, 0.45, 0));
-  const prevX = useRef(camera.position.x);
 
   useFrame((_, dt) => {
-    const safeDt = Math.max(dt, 0.0001);
     const targetZ = open ? HANGAR_CAM_Z_OPEN : HANGAR_CAM_Z;
     if (reduceMotion) {
-      camera.position.set(focusX, HANGAR_CAM_Y, targetZ);
-      look.current.set(focusX, 0.45, open ? 0.4 : 0);
-      camera.lookAt(look.current);
-      travel.vel = 0;
-      prevX.current = camera.position.x;
+      camera.position.set(0, HANGAR_CAM_Y, targetZ);
+      camera.lookAt(0, 0.45, open ? 0.4 : 0);
       return;
     }
-    damp(camera.position, "x", focusX, 0.35, safeDt);
-    damp(camera.position, "y", HANGAR_CAM_Y, 0.4, safeDt);
-    damp(camera.position, "z", targetZ, 0.4, safeDt);
-    damp(look.current, "x", focusX, 0.35, safeDt);
-    damp(look.current, "y", 0.45, 0.4, safeDt);
-    damp(look.current, "z", open ? 0.45 : 0, 0.4, safeDt);
-    camera.lookAt(look.current);
-
-    const instantVel = (camera.position.x - prevX.current) / safeDt;
-    prevX.current = camera.position.x;
-    // Smooth velocity for pendulum drive
-    travel.vel = THREE.MathUtils.damp(travel.vel, instantVel, 12, safeDt);
+    damp(camera.position, "x", 0, 0.2, dt);
+    damp(camera.position, "y", HANGAR_CAM_Y, 0.35, dt);
+    damp(camera.position, "z", targetZ, 0.4, dt);
+    camera.lookAt(0, 0.45, open ? 0.4 : 0);
   });
 
   return null;
+}
+
+/** Pans only the hangers+garments strip under a fixed rail bar. */
+function GarmentStrip({
+  products,
+  selectedIndex,
+  hoveredIndex,
+  open,
+  face,
+  tintHex,
+  reduceMotion,
+  onSelectIndex,
+  onHoverIndex,
+  onOpenIndex,
+}: HangarSceneProps) {
+  const strip = useRef<THREE.Group>(null);
+  const prevX = useRef(0);
+  const count = products.length;
+  const span = count * HANGAR_GAP;
+  // Selected slot centered under the fixed camera / rail
+  const targetX = -slotX(selectedIndex);
+
+  useFrame((_, dt) => {
+    if (!strip.current || count === 0) return;
+    const safeDt = Math.max(Math.min(dt, 0.05), 0.0001);
+
+    if (reduceMotion) {
+      strip.current.position.x = targetX;
+      travel.vel = 0;
+      prevX.current = targetX;
+      return;
+    }
+
+    damp(strip.current.position, "x", targetX, 0.32, safeDt);
+
+    // Keep strip near the primary copy for seamless infinite loop
+    let x = strip.current.position.x;
+    while (x - targetX > span / 2) x -= span;
+    while (x - targetX < -span / 2) x += span;
+    if (x !== strip.current.position.x) {
+      strip.current.position.x = x;
+      prevX.current = x;
+    }
+
+    const instantVel = (strip.current.position.x - prevX.current) / safeDt;
+    prevX.current = strip.current.position.x;
+    travel.vel = THREE.MathUtils.damp(travel.vel, instantVel, 12, safeDt);
+  });
+
+  const copies = count > 1 ? ([-1, 0, 1] as const) : ([0] as const);
+
+  return (
+    <group ref={strip}>
+      {copies.map((copyOffset) =>
+        products.map((product, index) => (
+          <GarmentMesh
+            key={`${product.id}-${copyOffset}`}
+            product={product}
+            index={index}
+            count={count}
+            copyOffset={copyOffset}
+            selectedIndex={selectedIndex}
+            hoveredIndex={hoveredIndex}
+            open={open}
+            face={face}
+            tintHex={tintHex}
+            reduceMotion={reduceMotion}
+            onSelectIndex={onSelectIndex}
+            onHoverIndex={onHoverIndex}
+            onOpenIndex={onOpenIndex}
+          />
+        )),
+      )}
+    </group>
+  );
 }
 
 function DragPan({
@@ -306,12 +373,12 @@ function DragPan({
     };
     const onMove = (event: PointerEvent) => {
       const state = drag.current;
-      if (!state?.active) return;
+      if (!state?.active || count <= 0) return;
       const dx = event.clientX - state.startX;
-      const steps = -dx / Math.max(size.width * 0.14, 64);
-      const next = Math.round(state.originIndex + steps);
-      const clamped = Math.max(0, Math.min(count - 1, next));
-      if (clamped !== selectedIndex) onSelectIndex(clamped);
+      // Drag right → garments slide right (strip moves with finger)
+      const steps = dx / Math.max(size.width * 0.14, 64);
+      const next = wrapIndex(Math.round(state.originIndex - steps), count);
+      if (next !== selectedIndex) onSelectIndex(next);
     };
     const onUp = (event: PointerEvent) => {
       if (!drag.current) return;
@@ -350,40 +417,33 @@ export function HangarScene({
   onHoverIndex,
   onOpenIndex,
 }: HangarSceneProps) {
-  const count = products.length;
-  const focusX = garmentX(selectedIndex, count);
-
   return (
     <>
-      {/* Flat section bg — no 3D room */}
       <color attach="background" args={["#f3f2ef"]} />
       <ambientLight intensity={0.95} />
       <directionalLight position={[2.2, 4.5, 3.2]} intensity={0.85} />
       <directionalLight position={[-2.5, 2, 2]} intensity={0.35} />
 
-      <RailRodAlongX count={count} />
+      {/* Fixed structure — never pans with drag */}
+      <FixedRailBar />
 
-      {products.map((product, index) => (
-        <GarmentMesh
-          key={product.id}
-          product={product}
-          index={index}
-          count={count}
-          selectedIndex={selectedIndex}
-          hoveredIndex={hoveredIndex}
-          open={open}
-          face={face}
-          tintHex={tintHex}
-          reduceMotion={reduceMotion}
-          onSelectIndex={onSelectIndex}
-          onHoverIndex={onHoverIndex}
-          onOpenIndex={onOpenIndex}
-        />
-      ))}
+      {/* Only hangers + garments slide under the bar */}
+      <GarmentStrip
+        products={products}
+        selectedIndex={selectedIndex}
+        hoveredIndex={hoveredIndex}
+        open={open}
+        face={face}
+        tintHex={tintHex}
+        reduceMotion={reduceMotion}
+        onSelectIndex={onSelectIndex}
+        onHoverIndex={onHoverIndex}
+        onOpenIndex={onOpenIndex}
+      />
 
-      <CameraRig focusX={focusX} open={open} reduceMotion={reduceMotion} />
+      <FixedCamera open={open} reduceMotion={reduceMotion} />
       <DragPan
-        count={count}
+        count={products.length}
         selectedIndex={selectedIndex}
         open={open}
         onSelectIndex={onSelectIndex}

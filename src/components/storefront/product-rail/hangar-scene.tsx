@@ -20,8 +20,9 @@ import {
   type HangarFace,
 } from "@/components/storefront/product-rail/hangar-constants";
 
-/** Z offsets for stacked cutout planes (front → back). Matches garment silhouette. */
-const DEPTH_LAYERS = [-0.5, -0.28, 0, 0.28, 0.5] as const;
+const HALF_THICK = HANGAR_THICKNESS / 2;
+/** Fabric tone for edge shell — volume without reprinting the cutout. */
+const EDGE_FABRIC = "#2e2c2a";
 
 export type HangarSceneProps = {
   products: RailProduct[];
@@ -97,7 +98,9 @@ function GarmentMesh({
 }) {
   const pivot = useRef<THREE.Group>(null);
   const board = useRef<THREE.Group>(null);
-  const matsRef = useRef<THREE.MeshBasicMaterial[]>([]);
+  const frontMat = useRef<THREE.MeshBasicMaterial>(null);
+  const backMat = useRef<THREE.MeshBasicMaterial>(null);
+  const edgeMats = useRef<THREE.MeshBasicMaterial[]>([]);
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
   const swing = useRef({ angle: 0, vel: 0 });
   const opacityRef = useRef(1);
@@ -123,7 +126,26 @@ function GarmentMesh({
     prepareTexture(backTex);
   }, [frontTex, backTex]);
 
-  const showBackFace = open && isSelected && face === "back";
+  // Box materials: +x,-x,+y,-y visible fabric; +z,-z hidden (faces covered by cutouts)
+  const shellMaterials = useMemo(() => {
+    const hide = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const edge = () =>
+      new THREE.MeshBasicMaterial({
+        color: EDGE_FABRIC,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: true,
+        toneMapped: false,
+      });
+    const sides = [edge(), edge(), edge(), edge()];
+    edgeMats.current = sides;
+    return [sides[0], sides[1], sides[2], sides[3], hide, hide] as THREE.Material[];
+  }, []);
 
   const tint = useMemo(() => {
     if (!tintHex || !isSelected || !open || face === "back") return null;
@@ -133,7 +155,6 @@ function GarmentMesh({
   useFrame((_, dt) => {
     if (!pivot.current || !board.current) return;
     const safeDt = Math.min(dt, 0.05);
-    const mats = matsRef.current;
 
     let targetYaw = 0;
     if (!faceFront) {
@@ -185,31 +206,22 @@ function GarmentMesh({
       );
     }
 
-    const half = (DEPTH_LAYERS.length - 1) / 2;
-    for (let i = 0; i < mats.length; i++) {
-      const mat = mats[i];
-      if (!mat) continue;
-      // Outer layers: front/back maps; mid stack densifies the silhouette edge
-      const fromBack = i < half;
-      const map = showBackFace
-        ? backTex
-        : fromBack
-          ? backTex
-          : frontTex;
-      if (mat.map !== map) {
-        mat.map = map;
-        mat.needsUpdate = true;
+    const showBack = open && isSelected && face === "back";
+    const faceMap = showBack ? backTex : frontTex;
+    if (frontMat.current) {
+      if (frontMat.current.map !== faceMap) {
+        frontMat.current.map = faceMap;
+        frontMat.current.needsUpdate = true;
       }
-      // Mid layers slightly darker so side view reads as fabric depth
-      const midShade = 1 - Math.abs(i - half) * 0.06;
-      if (tint && !fromBack) {
-        mat.color.copy(tint).multiplyScalar(midShade);
-      } else {
-        mat.color.setRGB(midShade, midShade, midShade);
-      }
-      // Soft falloff on inner fill layers
-      const layerAlpha = i === 0 || i === mats.length - 1 ? 1 : 0.72;
-      mat.opacity = opacityRef.current * layerAlpha;
+      if (tint && !showBack) frontMat.current.color.copy(tint);
+      else frontMat.current.color.set("#ffffff");
+      frontMat.current.opacity = opacityRef.current;
+    }
+    if (backMat.current) {
+      backMat.current.opacity = opacityRef.current;
+    }
+    for (const edge of edgeMats.current) {
+      edge.opacity = opacityRef.current * 0.92;
     }
   });
 
@@ -250,34 +262,43 @@ function GarmentMesh({
         <meshStandardMaterial color="#6e6e6a" metalness={0.8} roughness={0.35} />
       </mesh>
       <group ref={pivot}>
-        {/* Stacked cutout planes → silhouette thickness when yawed to the side */}
+        {/* One front + one back cutout; opaque edge shell = volume without print ghosts */}
         <group
           ref={board}
           position={[0, -HANGAR_GARMENT_H / 2 - 0.08, 0]}
           {...hitHandlers}
         >
-          {DEPTH_LAYERS.map((factor, layerIndex) => {
-            const fromBack = layerIndex < (DEPTH_LAYERS.length - 1) / 2;
-            return (
-              <mesh
-                key={factor}
-                position={[0, 0, factor * HANGAR_THICKNESS]}
-                rotation={fromBack ? [0, Math.PI, 0] : [0, 0, 0]}
-              >
-                <planeGeometry args={[HANGAR_GARMENT_W, HANGAR_GARMENT_H]} />
-                <meshBasicMaterial
-                  ref={(mat) => {
-                    if (mat) matsRef.current[layerIndex] = mat;
-                  }}
-                  map={fromBack ? backTex : frontTex}
-                  transparent
-                  depthWrite={false}
-                  side={THREE.FrontSide}
-                  toneMapped={false}
-                />
-              </mesh>
-            );
-          })}
+          <mesh position={[0, 0, HALF_THICK]}>
+            <planeGeometry args={[HANGAR_GARMENT_W, HANGAR_GARMENT_H]} />
+            <meshBasicMaterial
+              ref={frontMat}
+              map={frontTex}
+              transparent
+              depthWrite={false}
+              side={THREE.FrontSide}
+              toneMapped={false}
+            />
+          </mesh>
+          <mesh position={[0, 0, -HALF_THICK]} rotation={[0, Math.PI, 0]}>
+            <planeGeometry args={[HANGAR_GARMENT_W, HANGAR_GARMENT_H]} />
+            <meshBasicMaterial
+              ref={backMat}
+              map={backTex}
+              transparent
+              depthWrite={false}
+              side={THREE.FrontSide}
+              toneMapped={false}
+            />
+          </mesh>
+          <mesh
+            // Slightly inset so the print planes own the silhouette; sides only show as card edge
+            scale={[0.97, 0.97, 1]}
+            material={shellMaterials}
+          >
+            <boxGeometry
+              args={[HANGAR_GARMENT_W, HANGAR_GARMENT_H, HANGAR_THICKNESS]}
+            />
+          </mesh>
         </group>
       </group>
     </group>

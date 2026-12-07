@@ -13,7 +13,6 @@ export function HangarRailCanvas(props: HangarRailCanvasProps) {
   return (
     <Canvas
       className="h-full w-full touch-none"
-      shadows
       dpr={[1, 1.75]}
       gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
       camera={{

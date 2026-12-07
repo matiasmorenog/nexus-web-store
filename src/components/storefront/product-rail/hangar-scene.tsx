@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { ContactShadows, Environment, useTexture } from "@react-three/drei";
+import { useTexture } from "@react-three/drei";
 import { damp } from "maath/easing";
 import * as THREE from "three";
 import type { RailProduct } from "@/lib/rail-products-query";
@@ -32,43 +32,19 @@ export type HangarSceneProps = {
   onOpenIndex: (index: number) => void;
 };
 
+/** Shared camera travel velocity (m/s) — drives hook pendulum while panning. */
+const travel = { vel: 0 };
+
 function garmentX(index: number, count: number) {
   const mid = (count - 1) / 2;
   return (index - mid) * HANGAR_GAP;
 }
 
-function Room() {
-  return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
-        <planeGeometry args={[18, 10]} />
-        <meshStandardMaterial color="#ebe8e2" roughness={0.92} metalness={0.02} />
-      </mesh>
-      <mesh position={[0, 2.2, -2.4]} receiveShadow>
-        <planeGeometry args={[18, 5.2]} />
-        <meshStandardMaterial color="#f3f2ef" roughness={1} metalness={0} />
-      </mesh>
-      <mesh position={[-6.5, 2.2, 0]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[8, 5.2]} />
-        <meshStandardMaterial color="#eceae5" roughness={1} />
-      </mesh>
-      <mesh position={[6.5, 2.2, 0]} rotation={[0, -Math.PI / 2, 0]}>
-        <planeGeometry args={[8, 5.2]} />
-        <meshStandardMaterial color="#eceae5" roughness={1} />
-      </mesh>
-    </group>
-  );
-}
-
 function RailRodAlongX({ count }: { count: number }) {
   const width = Math.max(count * HANGAR_GAP + 1.4, 3.2);
   return (
-    <mesh
-      position={[0, HANGAR_RAIL_Y, 0]}
-      rotation={[0, 0, Math.PI / 2]}
-      castShadow
-    >
-      <cylinderGeometry args={[0.016, 0.016, width, 20]} />
+    <mesh position={[0, HANGAR_RAIL_Y, 0]} rotation={[0, 0, Math.PI / 2]}>
+      <cylinderGeometry args={[0.014, 0.014, width, 20]} />
       <meshStandardMaterial color="#8f8f8b" metalness={0.9} roughness={0.25} />
     </mesh>
   );
@@ -107,10 +83,11 @@ function GarmentMesh({
   onHoverIndex: (index: number | null) => void;
   onOpenIndex: (index: number) => void;
 }) {
-  const group = useRef<THREE.Group>(null);
+  const pivot = useRef<THREE.Group>(null);
   const board = useRef<THREE.Mesh>(null);
   const matRef = useRef<THREE.MeshBasicMaterial>(null);
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
+  const swing = useRef({ angle: 0, vel: 0 });
 
   const isSelected = index === selectedIndex;
   const faceFront =
@@ -139,7 +116,8 @@ function GarmentMesh({
   }, [tintHex, isSelected, open, face]);
 
   useFrame((_, dt) => {
-    if (!group.current || !board.current || !matRef.current) return;
+    if (!pivot.current || !board.current || !matRef.current) return;
+    const safeDt = Math.min(dt, 0.05);
 
     let targetYaw = 0;
     if (!faceFront) {
@@ -148,20 +126,44 @@ function GarmentMesh({
       targetYaw = HANGAR_SIDE_YAW * 0.92;
     }
 
-    const targetSwing = !faceFront && !reduceMotion ? sideSign * 0.045 : 0;
     const targetZ = open && isSelected ? HANGAR_OPEN_Z : 0;
     const targetOpacity = open && !isSelected ? 0.1 : 1;
 
+    // Pendulum on the hook while the rail travels (reel “amacarse”)
+    if (!reduceMotion && !open) {
+      const camVel = travel.vel;
+      // Opposite lean: clothes lag behind the pan direction
+      const drive = THREE.MathUtils.clamp(-camVel * 0.55, -1.8, 1.8);
+      swing.current.vel += drive * safeDt;
+      // Spring back to rest + damping (hanging mass)
+      swing.current.vel += -swing.current.angle * 28 * safeDt;
+      swing.current.vel *= Math.exp(-5.5 * safeDt);
+      swing.current.angle += swing.current.vel * safeDt;
+      swing.current.angle = THREE.MathUtils.clamp(
+        swing.current.angle,
+        -0.55,
+        0.55,
+      );
+      pivot.current.rotation.z = swing.current.angle;
+    } else if (reduceMotion) {
+      pivot.current.rotation.z = 0;
+      swing.current.angle = 0;
+      swing.current.vel = 0;
+    } else {
+      // Soft settle when detail is open
+      damp(pivot.current.rotation, "z", 0, 0.25, safeDt);
+      swing.current.angle = pivot.current.rotation.z;
+      swing.current.vel = 0;
+    }
+
     if (reduceMotion) {
       board.current.rotation.y = targetYaw;
-      board.current.rotation.z = 0;
-      group.current.position.z = targetZ;
+      board.current.position.z = targetZ;
       matRef.current.opacity = targetOpacity;
     } else {
-      damp(board.current.rotation, "y", targetYaw, 0.28, dt);
-      damp(board.current.rotation, "z", targetSwing, 0.35, dt);
-      damp(group.current.position, "z", targetZ, 0.32, dt);
-      damp(matRef.current, "opacity", targetOpacity, 0.35, dt);
+      damp(board.current.rotation, "y", targetYaw, 0.28, safeDt);
+      damp(board.current.position, "z", targetZ, 0.32, safeDt);
+      damp(matRef.current, "opacity", targetOpacity, 0.35, safeDt);
     }
 
     if (matRef.current.map !== activeMap) {
@@ -178,52 +180,55 @@ function GarmentMesh({
   const x = garmentX(index, count);
 
   return (
-    <group ref={group} position={[x, 0, 0]}>
-      <mesh position={[0, HANGAR_RAIL_Y - 0.02, 0]} rotation={[Math.PI / 2, 0, 0]}>
+    <group position={[x, HANGAR_RAIL_Y, 0]}>
+      {/* Hook on the rail (pivot origin) */}
+      <mesh position={[0, -0.02, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[0.03, 0.007, 8, 20, Math.PI]} />
         <meshStandardMaterial color="#6e6e6a" metalness={0.8} roughness={0.35} />
       </mesh>
-      <mesh
-        ref={board}
-        position={[0, HANGAR_RAIL_Y - HANGAR_GARMENT_H / 2 - 0.1, 0]}
-        castShadow
-        onPointerDown={(event: ThreeEvent<PointerEvent>) => {
-          event.stopPropagation();
-          pointerStart.current = { x: event.clientX, y: event.clientY };
-        }}
-        onPointerUp={(event: ThreeEvent<PointerEvent>) => {
-          event.stopPropagation();
-          const start = pointerStart.current;
-          pointerStart.current = null;
-          if (!start) return;
-          const moved = Math.hypot(
-            event.clientX - start.x,
-            event.clientY - start.y,
-          );
-          if (moved > 10) return;
-          if (isSelected) onOpenIndex(index);
-          else onSelectIndex(index);
-        }}
-        onPointerOver={(event) => {
-          event.stopPropagation();
-          onHoverIndex(index);
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={() => {
-          onHoverIndex(null);
-          document.body.style.cursor = "auto";
-        }}
-      >
-        <planeGeometry args={[HANGAR_GARMENT_W, HANGAR_GARMENT_H]} />
-        <meshBasicMaterial
-          ref={matRef}
-          map={activeMap}
-          transparent
-          depthWrite={false}
-          side={THREE.DoubleSide}
-          toneMapped={false}
-        />
-      </mesh>
+      {/* Swing group — rotates around the hook like a hanging garment */}
+      <group ref={pivot}>
+        <mesh
+          ref={board}
+          position={[0, -HANGAR_GARMENT_H / 2 - 0.08, 0]}
+          onPointerDown={(event: ThreeEvent<PointerEvent>) => {
+            event.stopPropagation();
+            pointerStart.current = { x: event.clientX, y: event.clientY };
+          }}
+          onPointerUp={(event: ThreeEvent<PointerEvent>) => {
+            event.stopPropagation();
+            const start = pointerStart.current;
+            pointerStart.current = null;
+            if (!start) return;
+            const moved = Math.hypot(
+              event.clientX - start.x,
+              event.clientY - start.y,
+            );
+            if (moved > 10) return;
+            if (isSelected) onOpenIndex(index);
+            else onSelectIndex(index);
+          }}
+          onPointerOver={(event) => {
+            event.stopPropagation();
+            onHoverIndex(index);
+            document.body.style.cursor = "pointer";
+          }}
+          onPointerOut={() => {
+            onHoverIndex(null);
+            document.body.style.cursor = "auto";
+          }}
+        >
+          <planeGeometry args={[HANGAR_GARMENT_W, HANGAR_GARMENT_H]} />
+          <meshBasicMaterial
+            ref={matRef}
+            map={activeMap}
+            transparent
+            depthWrite={false}
+            side={THREE.DoubleSide}
+            toneMapped={false}
+          />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -239,22 +244,31 @@ function CameraRig({
 }) {
   const { camera } = useThree();
   const look = useRef(new THREE.Vector3(0, 0.45, 0));
+  const prevX = useRef(camera.position.x);
 
   useFrame((_, dt) => {
+    const safeDt = Math.max(dt, 0.0001);
     const targetZ = open ? HANGAR_CAM_Z_OPEN : HANGAR_CAM_Z;
     if (reduceMotion) {
       camera.position.set(focusX, HANGAR_CAM_Y, targetZ);
       look.current.set(focusX, 0.45, open ? 0.4 : 0);
       camera.lookAt(look.current);
+      travel.vel = 0;
+      prevX.current = camera.position.x;
       return;
     }
-    damp(camera.position, "x", focusX, 0.35, dt);
-    damp(camera.position, "y", HANGAR_CAM_Y, 0.4, dt);
-    damp(camera.position, "z", targetZ, 0.4, dt);
-    damp(look.current, "x", focusX, 0.35, dt);
-    damp(look.current, "y", 0.45, 0.4, dt);
-    damp(look.current, "z", open ? 0.45 : 0, 0.4, dt);
+    damp(camera.position, "x", focusX, 0.35, safeDt);
+    damp(camera.position, "y", HANGAR_CAM_Y, 0.4, safeDt);
+    damp(camera.position, "z", targetZ, 0.4, safeDt);
+    damp(look.current, "x", focusX, 0.35, safeDt);
+    damp(look.current, "y", 0.45, 0.4, safeDt);
+    damp(look.current, "z", open ? 0.45 : 0, 0.4, safeDt);
     camera.lookAt(look.current);
+
+    const instantVel = (camera.position.x - prevX.current) / safeDt;
+    prevX.current = camera.position.x;
+    // Smooth velocity for pendulum drive
+    travel.vel = THREE.MathUtils.damp(travel.vel, instantVel, 12, safeDt);
   });
 
   return null;
@@ -341,18 +355,12 @@ export function HangarScene({
 
   return (
     <>
+      {/* Flat section bg — no 3D room */}
       <color attach="background" args={["#f3f2ef"]} />
-      <fog attach="fog" args={["#f3f2ef", 7, 14]} />
-      <ambientLight intensity={0.72} />
-      <directionalLight
-        castShadow
-        position={[2.5, 5.5, 3.5]}
-        intensity={1.15}
-        shadow-mapSize={[1024, 1024]}
-      />
-      <directionalLight position={[-3, 2, 2]} intensity={0.35} />
+      <ambientLight intensity={0.95} />
+      <directionalLight position={[2.2, 4.5, 3.2]} intensity={0.85} />
+      <directionalLight position={[-2.5, 2, 2]} intensity={0.35} />
 
-      <Room />
       <RailRodAlongX count={count} />
 
       {products.map((product, index) => (
@@ -372,15 +380,6 @@ export function HangarScene({
           onOpenIndex={onOpenIndex}
         />
       ))}
-
-      <ContactShadows
-        position={[0, 0.01, 0]}
-        opacity={0.28}
-        scale={12}
-        blur={2.4}
-        far={4}
-      />
-      <Environment preset="apartment" environmentIntensity={0.35} />
 
       <CameraRig focusX={focusX} open={open} reduceMotion={reduceMotion} />
       <DragPan

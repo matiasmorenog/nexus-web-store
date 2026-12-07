@@ -100,7 +100,10 @@ function GarmentMesh({
   const board = useRef<THREE.Group>(null);
   const frontMat = useRef<THREE.MeshBasicMaterial>(null);
   const backMat = useRef<THREE.MeshBasicMaterial>(null);
-  const edgeMats = useRef<THREE.MeshBasicMaterial[]>([]);
+  const edgeMat0 = useRef<THREE.MeshBasicMaterial>(null);
+  const edgeMat1 = useRef<THREE.MeshBasicMaterial>(null);
+  const edgeMat2 = useRef<THREE.MeshBasicMaterial>(null);
+  const edgeMat3 = useRef<THREE.MeshBasicMaterial>(null);
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
   const swing = useRef({ angle: 0, vel: 0 });
   const opacityRef = useRef(1);
@@ -125,27 +128,6 @@ function GarmentMesh({
     prepareTexture(frontTex);
     prepareTexture(backTex);
   }, [frontTex, backTex]);
-
-  // Box materials: +x,-x,+y,-y visible fabric; +z,-z hidden (faces covered by cutouts)
-  const shellMaterials = useMemo(() => {
-    const hide = new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const edge = () =>
-      new THREE.MeshBasicMaterial({
-        color: EDGE_FABRIC,
-        transparent: true,
-        opacity: 0.92,
-        depthWrite: true,
-        toneMapped: false,
-      });
-    const sides = [edge(), edge(), edge(), edge()];
-    edgeMats.current = sides;
-    return [sides[0], sides[1], sides[2], sides[3], hide, hide] as THREE.Material[];
-  }, []);
 
   const tint = useMemo(() => {
     if (!tintHex || !isSelected || !open || face === "back") return null;
@@ -220,9 +202,11 @@ function GarmentMesh({
     if (backMat.current) {
       backMat.current.opacity = opacityRef.current;
     }
-    for (const edge of edgeMats.current) {
-      edge.opacity = opacityRef.current * 0.92;
-    }
+    const edgeOpacity = opacityRef.current * 0.92;
+    if (edgeMat0.current) edgeMat0.current.opacity = edgeOpacity;
+    if (edgeMat1.current) edgeMat1.current.opacity = edgeOpacity;
+    if (edgeMat2.current) edgeMat2.current.opacity = edgeOpacity;
+    if (edgeMat3.current) edgeMat3.current.opacity = edgeOpacity;
   });
 
   const x = slotX(index + copyOffset * count);
@@ -291,12 +275,61 @@ function GarmentMesh({
             />
           </mesh>
           <mesh
-            // Slightly inset so the print planes own the silhouette; sides only show as card edge
+            // Inset so print planes own the silhouette; sides = opaque card edge only
             scale={[0.97, 0.97, 1]}
-            material={shellMaterials}
           >
             <boxGeometry
               args={[HANGAR_GARMENT_W, HANGAR_GARMENT_H, HANGAR_THICKNESS]}
+            />
+            <meshBasicMaterial
+              ref={edgeMat0}
+              attach="material-0"
+              color={EDGE_FABRIC}
+              transparent
+              opacity={0.92}
+              depthWrite
+              toneMapped={false}
+            />
+            <meshBasicMaterial
+              ref={edgeMat1}
+              attach="material-1"
+              color={EDGE_FABRIC}
+              transparent
+              opacity={0.92}
+              depthWrite
+              toneMapped={false}
+            />
+            <meshBasicMaterial
+              ref={edgeMat2}
+              attach="material-2"
+              color={EDGE_FABRIC}
+              transparent
+              opacity={0.92}
+              depthWrite
+              toneMapped={false}
+            />
+            <meshBasicMaterial
+              ref={edgeMat3}
+              attach="material-3"
+              color={EDGE_FABRIC}
+              transparent
+              opacity={0.92}
+              depthWrite
+              toneMapped={false}
+            />
+            <meshBasicMaterial
+              attach="material-4"
+              transparent
+              opacity={0}
+              depthWrite={false}
+              toneMapped={false}
+            />
+            <meshBasicMaterial
+              attach="material-5"
+              transparent
+              opacity={0}
+              depthWrite={false}
+              toneMapped={false}
             />
           </mesh>
         </group>
